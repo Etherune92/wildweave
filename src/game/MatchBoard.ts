@@ -252,8 +252,165 @@ export class MatchBoard {
     return freed;
   }
 
+  // ---------------------------------------------------------------------------
+  // CHAPTER 3: FROST-LOCKED (ICE) & LANTERN (DROP OBJECTIVE) TILES
+  // ---------------------------------------------------------------------------
+
   /**
-   * Explicitly validates whether swapping two positions forms a valid match (3+ line or 2x2 square).
+   * Freezes `count` eligible tiles into opaque Frost-Locked ice blocks.
+   * Weights each frozen tile's hidden underlying element ~72% toward `objectiveElements`
+   * so cracking ice feels rewarding and regularly unveils needed elements.
+   */
+  public frostRandomTiles(
+    count: number,
+    objectiveElements: ElementType[] = [],
+    excludePositions: GridPos[] = []
+  ): TileData[] {
+    const excluded = new Set(excludePositions.map((p) => `${p.row},${p.col}`));
+    const candidates = this.getAllTiles().filter(
+      (t) =>
+        !t.isFrostLocked &&
+        !t.isLantern &&
+        !t.isBriarEntangled &&
+        !t.isBlinded &&
+        !t.special &&
+        !excluded.has(`${t.row},${t.col}`)
+    );
+
+    const frozen: TileData[] = [];
+    for (let i = 0; i < count && candidates.length > 0; i++) {
+      const idx = Math.floor(Math.random() * candidates.length);
+      const tile = candidates.splice(idx, 1)[0];
+      if (objectiveElements.length > 0 && Math.random() < 0.72) {
+        tile.element = objectiveElements[Math.floor(Math.random() * objectiveElements.length)];
+      }
+      tile.isFrostLocked = true;
+      frozen.push(tile);
+    }
+    return frozen;
+  }
+
+  public countFrostLockedTiles(): number {
+    let count = 0;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.grid[r][c]?.isFrostLocked) count++;
+      }
+    }
+    return count;
+  }
+
+  public hasFrostLockedTiles(): boolean {
+    return this.countFrostLockedTiles() > 0;
+  }
+
+  /**
+   * Cracks any orthogonally adjacent (up/down/left/right) Frost-Locked tiles
+   * without consuming the underlying tile element. Returns the newly thawed tiles.
+   */
+  public clearAdjacentFrost(positions: GridPos[]): TileData[] {
+    const seen = new Set<string>();
+    const thawed: TileData[] = [];
+    const dirs = [
+      { dr: -1, dc: 0 },
+      { dr: 1, dc: 0 },
+      { dr: 0, dc: -1 },
+      { dr: 0, dc: 1 },
+    ];
+    for (const pos of positions) {
+      for (const d of dirs) {
+        const nr = pos.row + d.dr;
+        const nc = pos.col + d.dc;
+        const key = `${nr},${nc}`;
+        if (seen.has(key) || !this.isInBounds({ row: nr, col: nc })) continue;
+        const tile = this.grid[nr][nc];
+        if (tile?.isFrostLocked) {
+          seen.add(key);
+          tile.isFrostLocked = false;
+          thawed.push(tile);
+        }
+      }
+    }
+    return thawed;
+  }
+
+  /**
+   * Spawns an unmatchable, unbreakable Lantern drop-objective tile in the top row.
+   * Prefers an empty cell, otherwise replaces a regular non-locked, non-special tile in row 0.
+   */
+  public spawnLanternAtTop(preferredCol?: number): TileData | null {
+    const cols: number[] = [];
+    for (let c = 0; c < this.cols; c++) cols.push(c);
+    if (preferredCol !== undefined && preferredCol >= 0 && preferredCol < this.cols) {
+      const idx = cols.indexOf(preferredCol);
+      if (idx > 0) {
+        cols.splice(idx, 1);
+        cols.unshift(preferredCol);
+      }
+    } else {
+      for (let i = cols.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [cols[i], cols[j]] = [cols[j], cols[i]];
+      }
+    }
+
+    for (const c of cols) {
+      const existing = this.grid[0][c];
+      if (!existing) {
+        const lantern = this.createTile(0, c, 'light');
+        lantern.isLantern = true;
+        this.grid[0][c] = lantern;
+        return lantern;
+      }
+    }
+    for (const c of cols) {
+      const existing = this.grid[0][c];
+      if (
+        existing &&
+        !existing.isLantern &&
+        !existing.isFrostLocked &&
+        !existing.isBlinded &&
+        !existing.isBriarEntangled &&
+        !existing.special
+      ) {
+        existing.isLantern = true;
+        existing.element = 'light';
+        return existing;
+      }
+    }
+    return null;
+  }
+
+  public countLanternTiles(): number {
+    let count = 0;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.grid[r][c]?.isLantern) count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Scans the bottom row (`this.rows - 1`) for any Lantern tiles, removes them
+   * from the grid, and returns them so GameScene can animate collection & update objectives.
+   */
+  public collectBottomRowLanterns(): TileData[] {
+    const bottomRow = this.rows - 1;
+    const collected: TileData[] = [];
+    for (let c = 0; c < this.cols; c++) {
+      const tile = this.grid[bottomRow][c];
+      if (tile?.isLantern) {
+        collected.push(tile);
+        this.grid[bottomRow][c] = null;
+      }
+    }
+    return collected;
+  }
+
+  /**
+   * Explicitly validates whether swapping two positions forms a valid match (3+ line or 2x2 square),
+   * fires a special tile, or steers a Lantern tile sideways.
    * Does NOT mutate the board state.
    */
   public validateSwap(a: GridPos, b: GridPos): SwapValidationResult {
@@ -269,6 +426,10 @@ export class MatchBoard {
     if (!tileA || !tileB) {
       return { valid: false, reason: 'out-of-bounds', matches: [], directSpecialTriggers: [] };
     }
+    // Frost-Locked (opaque ice) tiles cannot be dragged or swapped directly
+    if (tileA.isFrostLocked || tileB.isFrostLocked) {
+      return { valid: false, reason: 'frost-locked', matches: [], directSpecialTriggers: [] };
+    }
     // Blinded / Sun-Glazed tiles cannot be dragged or swapped directly
     if (tileA.isBlinded || tileB.isBlinded) {
       return { valid: false, reason: 'blinded', matches: [], directSpecialTriggers: [] };
@@ -280,6 +441,11 @@ export class MatchBoard {
     if (this.grid[a.row][a.col]?.special) directSpecialTriggers.push({ row: a.row, col: a.col });
     if (this.grid[b.row][b.col]?.special) directSpecialTriggers.push({ row: b.row, col: b.col });
     this.swapRaw(a, b);
+
+    // Lantern tiles CAN always be swapped with adjacent non-locked tiles to steer them around obstacles
+    if (tileA.isLantern || tileB.isLantern) {
+      return { valid: true, matches, directSpecialTriggers };
+    }
 
     if (matches.length === 0 && directSpecialTriggers.length === 0) {
       return { valid: false, reason: 'no-match', matches: [], directSpecialTriggers: [] };
@@ -316,19 +482,22 @@ export class MatchBoard {
       Array.from({ length: this.cols }, () => false)
     );
 
-    // 1. Horizontal runs (3+) — Blinded tiles can participate in matches to break their blind
+    const canMatch = (t: TileData | null): t is TileData =>
+      t !== null && !t.isFrostLocked && !t.isLantern;
+
+    // 1. Horizontal runs (3+) — Blinded tiles can participate in matches to break their blind; Frost-Locked & Lanterns cannot
     for (let r = 0; r < this.rows; r++) {
       let c = 0;
       while (c < this.cols) {
         const startTile = this.grid[r][c];
-        if (!startTile) {
+        if (!canMatch(startTile)) {
           c++;
           continue;
         }
         let runEnd = c + 1;
         while (
           runEnd < this.cols &&
-          this.grid[r][runEnd] !== null &&
+          canMatch(this.grid[r][runEnd]) &&
           this.grid[r][runEnd]!.element === startTile.element
         ) {
           runEnd++;
@@ -345,14 +514,14 @@ export class MatchBoard {
       let r = 0;
       while (r < this.rows) {
         const startTile = this.grid[r][c];
-        if (!startTile) {
+        if (!canMatch(startTile)) {
           r++;
           continue;
         }
         let runEnd = r + 1;
         while (
           runEnd < this.rows &&
-          this.grid[runEnd][c] !== null &&
+          canMatch(this.grid[runEnd][c]) &&
           this.grid[runEnd][c]!.element === startTile.element
         ) {
           runEnd++;
@@ -372,10 +541,10 @@ export class MatchBoard {
         const bl = this.grid[r + 1][c];
         const br = this.grid[r + 1][c + 1];
         if (
-          tl &&
-          tr &&
-          bl &&
-          br &&
+          canMatch(tl) &&
+          canMatch(tr) &&
+          canMatch(bl) &&
+          canMatch(br) &&
           tl.element === tr.element &&
           tl.element === bl.element &&
           tl.element === br.element
@@ -649,6 +818,10 @@ export class MatchBoard {
 
       const tile = this.grid[pos.row][pos.col];
       if (!tile) continue;
+      // Lantern tiles are unbreakable by matches, specials, or spells
+      if (tile.isLantern) continue;
+      // Frost-Locked tiles cannot be destroyed directly; they must be cracked by adjacent clears
+      if (tile.isFrostLocked) continue;
       if (stripOnly && tile.isBlinded) {
         tile.isBlinded = false;
         continue;
@@ -701,26 +874,36 @@ export class MatchBoard {
 
       for (let r = this.rows - 1; r >= 0; r--) {
         const tile = this.grid[r][c];
-        if (tile) {
-          if (r !== writeRow) {
-            this.grid[writeRow][c] = tile;
-            this.grid[r][c] = null;
-            tile.row = writeRow;
-            tile.col = c;
-            moved.push({ tile, fromRow: r, toRow: writeRow, col: c });
-          }
-          writeRow--;
+        if (!tile) continue;
+
+        // Opaque Frost-Locked ice blocks stay stationary and block tiles (including Lanterns) above them
+        if (tile.isFrostLocked) {
+          writeRow = r - 1;
+          continue;
         }
+
+        if (r !== writeRow) {
+          this.grid[writeRow][c] = tile;
+          this.grid[r][c] = null;
+          tile.row = writeRow;
+          tile.col = c;
+          moved.push({ tile, fromRow: r, toRow: writeRow, col: c });
+        }
+        writeRow--;
       }
 
-      const missingCount = writeRow + 1;
+      // Refill empty cells above the highest stationary obstacle (or entire column when no frost blocks exist)
+      const emptyRows: number[] = [];
       for (let r = writeRow; r >= 0; r--) {
+        if (!this.grid[r][c]) emptyRows.push(r);
+      }
+      const missingCount = emptyRows.length;
+      emptyRows.forEach((r, idx) => {
         const randomElement = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)];
         const newTile = this.createTile(r, c, randomElement);
         this.grid[r][c] = newTile;
-        const spawnIndex = writeRow - r;
-        spawned.push({ tile: newTile, row: r, col: c, spawnIndex: Math.min(spawnIndex, missingCount) });
-      }
+        spawned.push({ tile: newTile, row: r, col: c, spawnIndex: Math.min(idx, missingCount) });
+      });
     }
 
     return { moved, spawned };

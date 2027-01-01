@@ -1075,10 +1075,25 @@ export class WorldMapScene extends Phaser.Scene {
       enc.objectives.forEach((obj, idx) => {
         const key: ObjectiveKey = obj.element;
         const isGlare = key === 'glare';
-        const colorNum = isGlare ? 0xf5c84c : ELEMENT_META[key].colorNum;
-        const darkNum = isGlare ? 0x4d3408 : ELEMENT_META[key].darkNum;
-        const texKey = isGlare ? 'sun-glare-tile' : ELEMENT_META[key].textureKey;
-        const label = isGlare ? 'Glare' : ELEMENT_META[key].label;
+        const isLantern = key === 'lantern';
+        const colorNum = isGlare
+          ? 0xf5c84c
+          : isLantern
+            ? 0xffb347
+            : ELEMENT_META[key].colorNum;
+        const darkNum = isGlare
+          ? 0x4d3408
+          : isLantern
+            ? 0x4d2a08
+            : ELEMENT_META[key].darkNum;
+        const texKey = isGlare
+          ? 'sun-glare-tile'
+          : isLantern
+            ? this.textures.exists('lantern-tile')
+              ? 'lantern-tile'
+              : 'el-light'
+            : ELEMENT_META[key].textureKey;
+        const label = isGlare ? 'Glare' : isLantern ? 'Lantern' : ELEMENT_META[key].label;
         const px = objStartX + idx * (pillW + pillGap);
         const pill = this.add.graphics();
         pill.fillStyle(darkNum, 0.92);

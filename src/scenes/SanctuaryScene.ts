@@ -786,7 +786,7 @@ export class SanctuaryScene extends Phaser.Scene {
             const passiveText = addWrappedText(
               -rw / 2 + 16,
               y + 34,
-              '10% base chance when damaged to reflect damage back as an erratic beam (+5% per attack, up to 30% max).',
+              '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
               {
                 fontFamily: FONT_BODY,
                 fontSize: '17.5px',

@@ -307,7 +307,7 @@ export const BESTIARY_CATALOG: readonly BestiaryEntryConfig[] = [
     name: 'Resonant Gale Wisp',
     stages: 'Ch. 2 (2-5)',
     portraitKey: 'spirit-resonant-gale',
-    cadence: 'Every 2 moves',
+    cadence: 'Every 3 moves',
     attackName: 'Gale Glare',
     damage: '11',
     boardEffect: 'Wave-based glare (max 3 waves, clustered)',
@@ -349,7 +349,7 @@ export const BESTIARY_CATALOG: readonly BestiaryEntryConfig[] = [
     name: 'Solstice Roc (Phase 2)',
     stages: 'Ch. 2 (2-8 Boss)',
     portraitKey: 'boss-solstice-roc',
-    cadence: 'Every 2 moves',
+    cadence: 'Every 3 moves',
     attackName: 'High-Noon Scorch',
     damage: '16',
     boardEffect: 'Spawns 3–4 Blinded tiles on transition (freezes remaining objective until cleared)',
@@ -1024,8 +1024,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           objectives: [{ element: 'glare', target: 6 }],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1056,8 +1056,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1086,8 +1086,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1130,7 +1130,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           portraitKey: 'spirit-resonant-gale',
           portraitAsset: 'assets/resonant-gale-wisp.png',
           primaryElement: 'spirit',
-          attackInterval: 2,
+          attackInterval: 3,
           attackDamage: 11,
           attackName: 'Gale Glare',
           attackDesc: 'Whistling violet-white wind whips glare across the center.',
@@ -1146,8 +1146,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1180,8 +1180,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1213,8 +1213,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
       },
       {
@@ -1244,8 +1244,8 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           ],
           passiveName: 'Refracted Glare',
           passiveBaseReflectChance: 0.1,
-          passiveReflectStep: 0.05,
-          passiveReflectMax: 0.3,
+          passiveReflectStep: 0.025,
+          passiveReflectMax: 0.2,
         },
         endingDialogue: [
           {
@@ -2128,6 +2128,26 @@ export class RpgState {
     return impacts;
   }
 
+  /**
+   * Records Chapter 3 Lantern drop-objective tiles collected on the bottom row.
+   */
+  public recordLanternsCollected(lanternTiles: TileData[]): ObjectiveTileImpact[] {
+    const impacts: ObjectiveTileImpact[] = [];
+    const obj = this.objectives.find((o) => o.element === 'lantern');
+    for (const tile of lanternTiles) {
+      if (obj && obj.current < obj.target) {
+        obj.current += 1;
+        impacts.push({
+          element: 'lantern',
+          row: tile.row,
+          col: tile.col,
+          progressAdded: 1,
+        });
+      }
+    }
+    return impacts;
+  }
+
   public getSpell(spellId: SpellId): SpellConfig {
     const found = STARTER_SPELLS.find((s) => s.id === spellId);
     if (!found) throw new Error(`Unknown spell: ${spellId}`);
@@ -2201,13 +2221,14 @@ export class RpgState {
   }
 
   /**
-   * Computes the guardian's upcoming attack damage with +25% escalating scaling per attack
-   * within the current encounter: Math.round(baseDamage * Math.pow(1.25, enemyAttackCount)).
+   * Computes the guardian's upcoming attack damage with escalating scaling per attack
+   * within the current encounter (+15%/hit in Chapter 2+, +25%/hit in Chapter 1).
    */
   public getUpcomingEnemyDamage(): number {
     const enc = this.getCurrentEncounter();
     if (!enc) return 0;
-    return Math.round(enc.attackDamage * Math.pow(1.25, this.enemyAttackCount));
+    const scaleRate = this.chapterIndex >= 1 ? 1.15 : 1.25;
+    return Math.round(enc.attackDamage * Math.pow(scaleRate, this.enemyAttackCount));
   }
 
   /**
@@ -2242,9 +2263,9 @@ export class RpgState {
 
     // Escalate Chapter 2 Refracted Glare passive chance after every completed Guardian attack!
     if (enc.passiveName === 'Refracted Glare') {
-      const step = enc.passiveReflectStep ?? 0.05;
-      const max = enc.passiveReflectMax ?? 0.3;
-      this.currentReflectChance = Math.min(max, Number((this.currentReflectChance + step).toFixed(2)));
+      const step = enc.passiveReflectStep ?? 0.025;
+      const max = enc.passiveReflectMax ?? 0.2;
+      this.currentReflectChance = Math.min(max, Number((this.currentReflectChance + step).toFixed(3)));
     }
 
     return {

@@ -47,9 +47,11 @@ export class HomeScene extends Phaser.Scene {
     audioSynth.setMusicTrack('ambient');
 
     const bgKey =
-      sharedRpgState.chapterIndex === 1 && this.textures.exists('sunlit-canopy-bg')
-        ? 'sunlit-canopy-bg'
-        : 'forest-bg';
+      sharedRpgState.chapterIndex === 2 && this.textures.exists('frostbound-peaks-bg')
+        ? 'frostbound-peaks-bg'
+        : sharedRpgState.chapterIndex === 1 && this.textures.exists('sunlit-canopy-bg')
+          ? 'sunlit-canopy-bg'
+          : 'forest-bg';
     const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, bgKey);
     const coverScale = Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height);
     bg.setScale(coverScale);

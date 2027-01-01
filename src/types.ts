@@ -97,7 +97,7 @@ export interface GridPos {
   col: number;
 }
 
-export type ObjectiveKey = ElementType | 'glare';
+export type ObjectiveKey = ElementType | 'glare' | 'lantern';
 
 export interface TileData {
   id: number;
@@ -111,6 +111,10 @@ export interface TileData {
   isBriarEntangled?: boolean;
   /** Sun-glazed / Blinded tile (Chapter 2: The Sunlit Canopy). Cannot be swapped directly. */
   isBlinded?: boolean;
+  /** Frost-Locked / Ice tile (Chapter 3: The Frostbound Peaks). Fully opaque & immovable until cracked by adjacent clear. */
+  isFrostLocked?: boolean;
+  /** Lantern drop objective tile (Chapter 3: The Frostbound Peaks). Unmatchable, unbreakable, swappable sideways, collected at bottom row. */
+  isLantern?: boolean;
 }
 
 export interface MatchGroup {
@@ -141,7 +145,7 @@ export interface SpecialTriggerEvent {
 
 export interface SwapValidationResult {
   valid: boolean;
-  reason?: 'out-of-bounds' | 'not-adjacent' | 'no-match' | 'blinded';
+  reason?: 'out-of-bounds' | 'not-adjacent' | 'no-match' | 'blinded' | 'frost-locked';
   matches: MatchGroup[];
   directSpecialTriggers: GridPos[];
 }

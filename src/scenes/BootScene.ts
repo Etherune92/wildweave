@@ -119,6 +119,16 @@ export class BootScene extends Phaser.Scene {
     this.load.image('spirit-lantern-leaf', 'assets/lantern-leaf-guardian.png');
     this.load.image('boss-solstice-roc', 'assets/solstice-roc-boss.png');
 
+    // Load Chapter 3 Frostbound Peaks core assets
+    this.load.image('frostbound-peaks-bg', 'assets/frostbound-peaks-bg.png');
+    this.load.image('world-map-ch3', 'assets/world-map-ch3.png');
+    this.load.image('char-sera-avatar', 'assets/char-sera-avatar.png');
+    this.load.image('char-sera-body', 'assets/char-sera-body.png');
+    this.load.image('char-kaelen-avatar', 'assets/char-kaelen-avatar.png');
+    this.load.image('char-kaelen-body', 'assets/char-kaelen-body.png');
+    this.load.image('frost-lock-tile', 'assets/frost-lock-tile.png');
+    this.load.image('lantern-tile', 'assets/lantern-tile.png');
+
     // Load Sanctuary / Stage Reward resource & currency icons
     this.load.image('res-coins', 'assets/res-coins.png');
     this.load.image('res-twilight-wood', 'assets/res-twilight-wood.png');

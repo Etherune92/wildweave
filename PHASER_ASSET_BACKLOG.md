@@ -5,8 +5,8 @@ Systematic tracker of all currently procedural / Phaser-drawn art assets in **Wi
 > **Note:** This is strictly an art-production checklist, not a Game Design Document. The single source of truth GDD remains in Google Docs.
 
 ## Summary Counts
-- **Total Pending Items:** **22** standalone painted assets (plus **7** matching empty-slot silhouettes that can either be desaturated copies or kept minimal)
-- **Completed:** 0 / 22
+- **Total Pending Items:** **19** standalone painted assets (plus **7** matching empty-slot silhouettes that can either be desaturated copies or kept minimal)
+- **Completed:** 0 / 19
 
 ---
 
@@ -39,24 +39,19 @@ Replaces `drawArchiveTabIcon()` (`128×128 px` transparent PNGs).
 
 ---
 
-## 3. Combat Status & Lock Overlays (`src/scenes/GameScene.ts` — 3 Pending)
-Currently drawn procedurally via `drawWovenBriarBorder()` and inline `Graphics` padlock.
-
-- [ ] `briar-vine-tile.png` — Compact thorny brown/royal-purple braided vine square border (`128×128 px`, open center)
-- [ ] `briar-vine-objective.png` — Horizontal braided brown/purple thorny vine border for objective bar (`~320 px` wide, open center)
-- [ ] `icon-padlock.png` — Ornate dark-wood & burnished-gold padlock (reused on locked skills & locked objective bars, `96×96 px`)
-
----
-
-## 4. Boss & Reward Badges (`src/scenes/WorldMapScene.ts`, `src/scenes/GameScene.ts` — 2 Pending)
+## 3. Boss & Reward Badges (`src/scenes/WorldMapScene.ts`, `src/scenes/GameScene.ts` — 2 Pending)
 
 - [ ] `icon-boss-crest.png` — Gold-outlined monster-head boss emblem (`160×160 px`)
 - [ ] `res-xp-badge.png` — Luminous golden star / weaving-spark XP medal (`128×128 px`)
 
 ---
 
-## 5. Paperdoll Empty-Slot Silhouettes (`src/scenes/CharacterScene.ts` — Optional, 7 Slots)
+## 4. Paperdoll Empty-Slot Silhouettes (`src/scenes/CharacterScene.ts` — Optional, 7 Slots)
 Currently drawn cleanly as subtle muted silhouettes (`cloak`, `charm`, `armor`, `offhand`, `gloves`, `boots`, `ring`). These can remain procedural or be replaced once the 14 equipment PNGs above are done.
+
+## Intentionally Kept Procedural (Excluded from Backlog)
+- `briar-vine-tile` & `briar-vine-objective` (`drawWovenBriarBorder()` braided brown/royal-purple vines in `GameScene.ts`)
+- `icon-padlock` (inline padlock icon in `GameScene.ts`; generated draft saved in artifacts at `icon_padlock_1798836583287.png` for future use)
 
 ## Already Replaced / Real PNGs (Reference)
 - Weapons (4): `weapon-ashwood-loom.png`, `weapon-dewdrop-spindle.png`, `weapon-ember-shuttle.png`, `weapon-briar-scepter.png`

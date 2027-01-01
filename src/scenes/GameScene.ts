@@ -505,13 +505,21 @@ export class GameScene extends Phaser.Scene {
 
   private createBackdrop(): void {
     const isCanopy = this.rpgState.chapterIndex === 1;
-    const bgKey = isCanopy && this.textures.exists('sunlit-canopy-bg') ? 'sunlit-canopy-bg' : 'forest-bg';
+    const isFrost = this.rpgState.chapterIndex === 2;
+    const bgKey =
+      isFrost && this.textures.exists('frostbound-peaks-bg')
+        ? 'frostbound-peaks-bg'
+        : isCanopy && this.textures.exists('sunlit-canopy-bg')
+          ? 'sunlit-canopy-bg'
+          : 'forest-bg';
     const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, bgKey);
     const coverScale = Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height);
     bg.setScale(coverScale);
 
     const shade = this.add.graphics();
-    if (isCanopy) {
+    if (isFrost) {
+      shade.fillGradientStyle(0x091324, 0x091324, 0x06101c, 0x06101c, 0.24, 0.24, 0.52, 0.52);
+    } else if (isCanopy) {
       shade.fillGradientStyle(0x1f1606, 0x1f1606, 0x0b1f1a, 0x0b1f1a, 0.24, 0.24, 0.52, 0.52);
     } else {
       shade.fillGradientStyle(0x061410, 0x061410, 0x071713, 0x071713, 0.28, 0.28, 0.58, 0.58);
@@ -1542,15 +1550,22 @@ export class GameScene extends Phaser.Scene {
     const meta = ELEMENT_META[tile.element];
     const container = this.add.container(x, y);
 
-    const symImg = this.add.image(0, 0, meta.textureKey);
-    symImg.setDisplaySize(LAYOUT.tileSize - 6, LAYOUT.tileSize - 6);
-    container.add(symImg);
+    if (tile.isLantern) {
+      this.attachLanternVisual(container);
+    } else {
+      const symImg = this.add.image(0, 0, meta.textureKey);
+      symImg.setDisplaySize(LAYOUT.tileSize - 6, LAYOUT.tileSize - 6);
+      container.add(symImg);
+    }
 
     if (tile.isBriarEntangled) {
       this.attachBriarVineOverlay(container);
     }
     if (tile.isBlinded) {
       this.attachSunGlareOverlay(container);
+    }
+    if (tile.isFrostLocked) {
+      this.attachFrostLockOverlay(container);
     }
 
     this.boardLayer.add(container);
@@ -1572,6 +1587,15 @@ export class GameScene extends Phaser.Scene {
         colorNum: 0xf5c84c,
         glowNum: 0xfff3b8,
         darkNum: 0x4d3408,
+      };
+    }
+    if (key === 'lantern') {
+      return {
+        label: 'Lantern',
+        textureKey: this.textures.exists('lantern-tile') ? 'lantern-tile' : 'el-light',
+        colorNum: 0xffb347,
+        glowNum: 0xffe8a3,
+        darkNum: 0x4d2a08,
       };
     }
     const m = ELEMENT_META[key];
@@ -1597,6 +1621,111 @@ export class GameScene extends Phaser.Scene {
       duration: 280,
       ease: 'Back.easeOut',
     });
+  }
+
+  /**
+   * Attaches a fully opaque carved glacial ice block (`frost-lock-tile`) that completely
+   * hides the elemental tile underneath until cracked by an orthogonally adjacent clear.
+   */
+  private attachFrostLockOverlay(container: Phaser.GameObjects.Container): void {
+    if (container.getByName('frost-lock')) return;
+    if (!this.textures.exists('frost-lock-tile')) return;
+    const iceImg = this.add.image(0, 0, 'frost-lock-tile').setName('frost-lock');
+    const targetSize = LAYOUT.tileSize - 1;
+    const targetScale = targetSize / Math.max(1, iceImg.width, iceImg.height);
+    iceImg.setScale(targetScale * 0.65).setAlpha(1);
+    container.add(iceImg);
+    this.tweens.add({
+      targets: iceImg,
+      scale: targetScale,
+      duration: 240,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  private animateFrostCleared(thawedTiles: TileData[]): void {
+    if (thawedTiles.length === 0) return;
+    audioSynth.playSpell('water');
+    for (const tile of thawedTiles) {
+      const pos = this.gridToScreen(tile.row, tile.col);
+      this.spawnMatchBurst(pos.x, pos.y, 0x9cf0ff, 10);
+      this.spawnMatchBurst(pos.x, pos.y, 0xffffff, 5);
+      const container = this.tileContainers.get(tile.id);
+      const ice = container?.getByName('frost-lock') as Phaser.GameObjects.Image | undefined;
+      if (ice && container) {
+        container.remove(ice, false);
+        this.add.existing(ice);
+        ice.setPosition(pos.x, pos.y).setDepth(42);
+        this.tweens.add({
+          targets: ice,
+          scale: ice.scale * 1.32,
+          angle: Phaser.Math.Between(-18, 18),
+          alpha: 0,
+          duration: 360,
+          ease: 'Cubic.easeOut',
+          onComplete: () => ice.destroy(),
+        });
+      }
+    }
+  }
+
+  /**
+   * Renders a Chapter 3 Lantern drop-objective piece with a soft, warm amber-gold pulse.
+   */
+  private attachLanternVisual(container: Phaser.GameObjects.Container): void {
+    const glow = this.add
+      .image(0, 0, 'fx-orb')
+      .setScale(1.15)
+      .setTint(0xf5a607)
+      .setAlpha(0.45)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setName('lantern-glow');
+    const texKey = this.textures.exists('lantern-tile') ? 'lantern-tile' : 'el-light';
+    const lanternImg = this.add.image(0, 0, texKey).setName('lantern-img');
+    lanternImg.setDisplaySize(LAYOUT.tileSize - 4, LAYOUT.tileSize - 4);
+    container.add([glow, lanternImg]);
+
+    this.tweens.add({
+      targets: glow,
+      alpha: { from: 0.32, to: 0.72 },
+      scale: { from: 1.02, to: 1.28 },
+      duration: 1350,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
+
+  private async animateLanternsCollected(collected: TileData[]): Promise<void> {
+    if (collected.length === 0) return;
+    audioSynth.playSpell('light');
+    const targetBadge = this.objectiveBadges.find((b) => b.element === 'lantern');
+    const destX = targetBadge ? targetBadge.container.x + targetBadge.width / 2 : GAME_WIDTH / 2;
+    const destY = targetBadge ? targetBadge.container.y + targetBadge.height / 2 : 96;
+
+    const anims = collected.map((tile) => {
+      const pos = this.gridToScreen(tile.row, tile.col);
+      this.spawnMatchBurst(pos.x, pos.y, 0xffe082, 12);
+      const container = this.tileContainers.get(tile.id);
+      if (container) {
+        this.tileContainers.delete(tile.id);
+        this.boardLayer.remove(container, false);
+        this.add.existing(container);
+        container.setPosition(pos.x, pos.y).setDepth(50);
+        return this.tweenTo(
+          container,
+          { x: destX, y: destY, scale: 0.55, alpha: 0.9 },
+          580,
+          'Cubic.easeInOut'
+        ).then(() => {
+          this.spawnMatchBurst(destX, destY, 0xffe082, 8);
+          container.destroy();
+        });
+      }
+      return Promise.resolve();
+    });
+
+    await Promise.all(anims);
   }
 
   private animateGlareCleared(freedTiles: TileData[]): void {
@@ -1953,6 +2082,27 @@ export class GameScene extends Phaser.Scene {
     const visB = this.tileContainers.get(tileB.id);
     if (!visA || !visB) return;
 
+    // Frost-Locked (opaque ice) tiles cannot be swapped directly — play a subtle frost-thud & shake
+    if (validation.reason === 'frost-locked') {
+      audioSynth.playInvalidSwap();
+      for (const [t, vis] of [
+        [tileA, visA],
+        [tileB, visB],
+      ] as const) {
+        if (t.isFrostLocked) {
+          this.tweens.add({
+            targets: vis,
+            x: vis.x + 4,
+            duration: 50,
+            yoyo: true,
+            repeat: 2,
+          });
+        }
+      }
+      this.triggerEnemyReaction('bad', 'Frozen!');
+      return;
+    }
+
     // Blinded / Sun-Glazed tiles cannot be swapped directly — pulse glare softly
     if (validation.reason === 'blinded') {
       audioSynth.playInvalidSwap();
@@ -2091,6 +2241,14 @@ export class GameScene extends Phaser.Scene {
       const clearedTiles = this.board.clearPositions(positionsToRemove, {
         stripGlareOnly: true,
       });
+      // Chapter 3: Crack any orthogonally adjacent Frost-Locked ice blocks
+      const adjacentFrostFreed = this.board.clearAdjacentFrost([
+        ...regularMatchPositions,
+        ...specialTargets,
+      ]);
+      if (adjacentFrostFreed.length > 0) {
+        this.animateFrostCleared(adjacentFrostFreed);
+      }
       const wasBriarFrozen = this.rpgState.briarFreezeActive;
       const wasGlareFrozen = this.rpgState.glareFreezeActive;
       const clearedBriars = clearedTiles.filter((t) => t.isBriarEntangled);
@@ -2132,6 +2290,19 @@ export class GameScene extends Phaser.Scene {
 
       this.refreshAllUi(false);
       await Promise.all([clearPromise, this.applyGravityAndAnimateRefill()]);
+
+      // Chapter 3: Collect any Lantern drop-objective tiles that reached the bottom row
+      const collectedLanterns = this.board.collectBottomRowLanterns();
+      if (collectedLanterns.length > 0) {
+        const lanternImpacts = this.rpgState.recordLanternsCollected(collectedLanterns);
+        await this.animateLanternsCollected(collectedLanterns);
+        if (lanternImpacts.length > 0) {
+          const targetHpPct = this.rpgState.getEnemyHpPercent();
+          pendingOrbPromises.push(this.launchObjectiveOrbs(lanternImpacts, targetHpPct));
+        }
+        await this.applyGravityAndAnimateRefill();
+        this.refreshAllUi(false);
+      }
 
       matches = this.board.findMatches();
       comboStep++;
@@ -3361,6 +3532,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     const clearedTiles = this.board.clearRow(row, { stripGlareOnly: true });
+    // Chapter 3: Row-clearing spell also cracks any adjacent Frost-Locked ice blocks
+    const adjacentFrostFreed = this.board.clearAdjacentFrost(rowPositions);
+    if (adjacentFrostFreed.length > 0) {
+      this.animateFrostCleared(adjacentFrostFreed);
+    }
     const { objectiveImpacts } = this.rpgState.recordClearedTiles(clearedTiles);
     const glareImpacts =
       glareFreed.length > 0 ? this.rpgState.recordGlareCleared(glareFreed) : [];
@@ -3374,6 +3550,18 @@ export class GameScene extends Phaser.Scene {
 
     this.refreshAllUi(false);
     await this.applyGravityAndAnimateRefill();
+
+    // Chapter 3: Collect any Lanterns dropped to the bottom row by the row clear
+    const collectedLanterns = this.board.collectBottomRowLanterns();
+    if (collectedLanterns.length > 0) {
+      const lanternImpacts = this.rpgState.recordLanternsCollected(collectedLanterns);
+      await this.animateLanternsCollected(collectedLanterns);
+      if (lanternImpacts.length > 0) {
+        await this.launchObjectiveOrbs(lanternImpacts, this.rpgState.getEnemyHpPercent());
+      }
+      await this.applyGravityAndAnimateRefill();
+      this.refreshAllUi(false);
+    }
 
     const followUpMatches = this.board.findMatches();
     await orbPromise;
@@ -4460,11 +4648,46 @@ export class GameScene extends Phaser.Scene {
     this.spawnFloatingText(originX, originY - 56, `${attackLabel}!`, '#ffe082', 20);
     audioSynth.playEnemyAttack();
 
-    // Sharp wide curved crescent arc stroked in golden glare (0xf5a607 outer + 0xfff8d6 core)
+    // True smooth curved half-moon crescent blade sweeping downward from the antlers
     const arcGfx = this.add.graphics().setDepth(50).setBlendMode(Phaser.BlendModes.ADD);
     const startY = originY + 28;
     const endY = impactY;
     const prog = { t: 0 };
+
+    const drawHalfMoonCrescent = (
+      cx: number,
+      cy: number,
+      radius: number,
+      thickness: number,
+      color: number,
+      alpha: number
+    ) => {
+      const startAng = Math.PI * 0.14;
+      const endAng = Math.PI * 0.86;
+      const steps = 28;
+      arcGfx.fillStyle(color, alpha);
+      arcGfx.beginPath();
+      // Outer circular arc (left -> bottom -> right)
+      for (let i = 0; i <= steps; i++) {
+        const a = Phaser.Math.Linear(startAng, endAng, i / steps);
+        const px = cx + Math.cos(a) * radius;
+        const py = cy + Math.sin(a) * radius;
+        if (i === 0) arcGfx.moveTo(px, py);
+        else arcGfx.lineTo(px, py);
+      }
+      // Inner offset return arc (right -> bottom -> left), tapering cleanly to pointed tips
+      const innerOffsetY = -thickness;
+      const innerRadius = Math.max(8, radius - thickness * 0.18);
+      for (let i = steps; i >= 0; i--) {
+        const a = Phaser.Math.Linear(startAng, endAng, i / steps);
+        const taper = Math.sin((i / steps) * Math.PI);
+        const px = cx + Math.cos(a) * innerRadius;
+        const py = cy + Math.sin(a) * innerRadius + innerOffsetY * taper;
+        arcGfx.lineTo(px, py);
+      }
+      arcGfx.closePath();
+      arcGfx.fillPath();
+    };
 
     await new Promise<void>((resolve) => {
       this.tweens.add({
@@ -4473,54 +4696,45 @@ export class GameScene extends Phaser.Scene {
         duration: 660,
         ease: 'Cubic.easeIn',
         onUpdate: () => {
-          const cy = Phaser.Math.Linear(startY, endY, prog.t);
-          const halfW = Phaser.Math.Linear(86, BOARD_INNER_SIZE / 2 + 12, prog.t);
-          const curveDepth = 48 + Math.sin(prog.t * Math.PI) * 26;
+          const radius = Phaser.Math.Linear(96, BOARD_INNER_SIZE / 2 + 24, prog.t);
+          const cy = Phaser.Math.Linear(startY - radius * 0.45, endY - radius * 0.72, prog.t);
+          const cx = LAYOUT.boardCenterX;
 
           arcGfx.clear();
-          // Outer radiant amber-gold crescent
-          arcGfx.lineStyle(18, 0xf5a607, 0.55);
-          arcGfx.beginPath();
-          arcGfx.moveTo(LAYOUT.boardCenterX - halfW, cy - curveDepth * 0.55);
-          arcGfx.lineTo(LAYOUT.boardCenterX - halfW * 0.48, cy + curveDepth * 0.12);
-          arcGfx.lineTo(LAYOUT.boardCenterX, cy + curveDepth * 0.36);
-          arcGfx.lineTo(LAYOUT.boardCenterX + halfW * 0.48, cy + curveDepth * 0.12);
-          arcGfx.lineTo(LAYOUT.boardCenterX + halfW, cy - curveDepth * 0.55);
-          arcGfx.strokePath();
+          // Outer radiant amber-gold half-moon aura
+          drawHalfMoonCrescent(cx, cy, radius + 6, 30, 0xf5a607, 0.48);
+          // Mid luminous gold crescent blade
+          drawHalfMoonCrescent(cx, cy, radius + 2, 19, 0xffe082, 0.88);
+          // Crisp incandescent white-gold razor leading edge
+          drawHalfMoonCrescent(cx, cy, radius, 8, 0xfff8d6, 0.98);
 
-          // Mid bright gold crescent
-          arcGfx.lineStyle(9, 0xffe082, 0.9);
-          arcGfx.beginPath();
-          arcGfx.moveTo(LAYOUT.boardCenterX - halfW, cy - curveDepth * 0.55);
-          arcGfx.lineTo(LAYOUT.boardCenterX - halfW * 0.48, cy + curveDepth * 0.12);
-          arcGfx.lineTo(LAYOUT.boardCenterX, cy + curveDepth * 0.36);
-          arcGfx.lineTo(LAYOUT.boardCenterX + halfW * 0.48, cy + curveDepth * 0.12);
-          arcGfx.lineTo(LAYOUT.boardCenterX + halfW, cy - curveDepth * 0.55);
-          arcGfx.strokePath();
-
-          // Crisp incandescent core
-          arcGfx.lineStyle(4, 0xfff8d6, 1);
-          arcGfx.beginPath();
-          arcGfx.moveTo(LAYOUT.boardCenterX - halfW * 0.92, cy - curveDepth * 0.46);
-          arcGfx.lineTo(LAYOUT.boardCenterX, cy + curveDepth * 0.32);
-          arcGfx.lineTo(LAYOUT.boardCenterX + halfW * 0.92, cy - curveDepth * 0.46);
-          arcGfx.strokePath();
-
-          // Trailing sparkles off the sweeping crescent
-          for (let i = 0; i < 2; i++) {
-            const sx = LAYOUT.boardCenterX + Phaser.Math.FloatBetween(-halfW, halfW);
+          // Shimmering particle trail fanning outward along the full curve (tapering at tips)
+          const startAng = Math.PI * 0.16;
+          const endAng = Math.PI * 0.84;
+          for (let i = 0; i < 4; i++) {
+            const frac = Phaser.Math.FloatBetween(0.05, 0.95);
+            const tipTaper = Math.sin(frac * Math.PI);
+            const a = Phaser.Math.Linear(startAng, endAng, frac);
+            const sx = cx + Math.cos(a) * radius;
+            const sy = cy + Math.sin(a) * radius;
             const sp = this.add
-              .image(sx, cy + Phaser.Math.FloatBetween(-6, 14), i === 0 ? 'fx-spark' : 'fx-orb')
-              .setScale(Phaser.Math.FloatBetween(0.38, 0.78))
-              .setTint(i === 0 ? 0xfff8d6 : 0xf5a607)
+              .image(
+                sx + Phaser.Math.FloatBetween(-6, 6),
+                sy + Phaser.Math.FloatBetween(-4, 8),
+                i % 2 === 0 ? 'fx-spark' : 'fx-orb'
+              )
+              .setScale(Phaser.Math.FloatBetween(0.28, 0.68) * (0.45 + tipTaper * 0.65))
+              .setTint(i === 0 ? 0xfff8d6 : i === 1 ? 0xffe082 : 0xf5a607)
               .setBlendMode(Phaser.BlendModes.ADD)
               .setDepth(49);
             this.tweens.add({
               targets: sp,
-              y: sp.y - 26,
+              x: sp.x + Math.cos(a) * Phaser.Math.FloatBetween(8, 22),
+              y: sp.y - Phaser.Math.FloatBetween(14, 34),
               alpha: 0,
-              scale: 0.08,
-              duration: 380,
+              scale: 0.06,
+              duration: Phaser.Math.Between(300, 460),
+              ease: 'Quad.easeOut',
               onComplete: () => sp.destroy(),
             });
           }
@@ -6336,10 +6550,11 @@ export class GameScene extends Phaser.Scene {
         color: '#ffcf99',
       }
     );
+    const escPct = this.rpgState.chapterIndex >= 1 ? 15 : 25;
     const atkDesc = this.add.text(
       -cardW / 2 + 42,
       -cardH / 2 + 332,
-      `${attackInfo.desc}  (Every ${enc.attackInterval} moves · +25%/hit)`,
+      `${attackInfo.desc}  (Every ${enc.attackInterval} moves · +${escPct}%/hit)`,
       {
         fontFamily: FONT_BODY,
         fontSize: '17.5px',
@@ -6356,7 +6571,7 @@ export class GameScene extends Phaser.Scene {
       pBox.lineStyle(2, 0xf5c84c, 0.95);
       pBox.strokeRoundedRect(-cardW / 2 + 24, pY, cardW - 48, 86, 13);
 
-      const chancePct = Math.round(this.rpgState.currentReflectChance * 100);
+      const chancePct = Math.round(this.rpgState.currentReflectChance * 1000) / 10;
       const pTitle = this.add.text(
         -cardW / 2 + 40,
         pY + 10,
@@ -6371,7 +6586,7 @@ export class GameScene extends Phaser.Scene {
       const pDesc = this.add.text(
         -cardW / 2 + 40,
         pY + 34,
-        '10% chance when damaged to reflect that damage back as an erratic beam of light. (+5% per attack, max 30%.)',
+        '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
         {
           fontFamily: FONT_BODY,
           fontSize: '14.5px',
@@ -6911,7 +7126,7 @@ export class GameScene extends Phaser.Scene {
         briarFreezeActive: this.rpgState.briarFreezeActive,
         blindedCount: this.board.countBlindedTiles(),
         glareFreezeActive: this.rpgState.glareFreezeActive,
-        reflectChancePct: Math.round(this.rpgState.currentReflectChance * 100),
+        reflectChancePct: Math.round(this.rpgState.currentReflectChance * 1000) / 10,
         enemyHpPercent: Math.round(this.rpgState.getEnemyHpPercent() * 100),
         turnsUntilEnemyAction: this.rpgState.turnsUntilEnemyAction,
         objectives: this.rpgState.objectives.map((o) => ({ ...o })),
