@@ -1,0 +1,20 @@
+{
+  "name": "project-matchology",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Project Matchology — A cozy high-contrast enchanted forest match-3 RPG built with Vite, TypeScript, and Phaser 3.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "phone": "npm run build && vite preview --host"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
