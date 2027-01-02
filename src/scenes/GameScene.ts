@@ -1,5 +1,13 @@
 import Phaser from 'phaser';
 import {
+  playComboStreakCalloutFX,
+  spawnParticleBurst,
+} from '../ui/BoardEffects';
+import {
+  openObjectiveHelpModalUI,
+  showRoundStartTipCardUI,
+} from '../ui/CombatModals';
+import {
   BOARD_INNER_SIZE,
   BOARD_LEFT,
   BOARD_OUTER_SIZE,
@@ -198,6 +206,14 @@ export class GameScene extends Phaser.Scene {
     this.isNarrativeStage = this.currentStage.type === 'narrative';
 
     this.board = new MatchBoard(LAYOUT.gridRows, LAYOUT.gridCols);
+    // Chapter 3 exclusive iced element: exclude from natural initial spawns & refills!
+    const initEnc = this.currentStage.encounter;
+    if (initEnc?.icedObjectiveElement) {
+      this.board.setExcludedElements([initEnc.icedObjectiveElement]);
+      this.board.generateInitialBoard();
+    } else {
+      this.board.setExcludedElements([]);
+    }
     this.tileContainers.clear();
     this.objectiveBadges = [];
     this.badgeVineOverlays.clear();
@@ -283,6 +299,25 @@ export class GameScene extends Phaser.Scene {
       this.board.blindRandomTiles(enc.startingBlindedTiles, Boolean(enc.clusterBlindedTiles));
     }
 
+    // Spawn starting opaque Frost-Locked ice blocks (100% hiding `icedObjectiveElement`) for Chapter 3 stages
+    if (enc?.startingFrostTiles && enc.startingFrostTiles > 0) {
+      this.board.frostRandomTiles(
+        enc.startingFrostTiles,
+        enc.icedObjectiveElement ?? []
+      );
+    }
+
+    // Spawn starting Lantern drop-objective pieces for Chapter 3 stages
+    if (enc?.startingLanterns && enc.startingLanterns > 0) {
+      for (let i = 0; i < enc.startingLanterns; i++) {
+        const preferredCol = Math.min(
+          LAYOUT.gridCols - 1,
+          Math.max(0, Math.round(((i + 0.5) / enc.startingLanterns) * LAYOUT.gridCols) - 1)
+        );
+        this.board.spawnLanternAtTop(preferredCol);
+      }
+    }
+
     this.spawnAllTileVisuals();
     this.setupBoardPointerInput();
     this.refreshAllUi(true);
@@ -290,19 +325,36 @@ export class GameScene extends Phaser.Scene {
     this.registerFocusPauseHandlers();
     revealMistOnEnter(this);
 
-    // Trigger Opening Scene Dialogue Popup automatically when configured (e.g. Stage 1-1)
-    if (this.currentStage.openingDialogue && this.currentStage.openingDialogue.length > 0) {
+    // Pre-boss narrative beat (e.g., Stage 3-10) tracked with a seen flag so retries skip straight to the board
+    const preBossLines =
+      this.currentStage.preBossDialogue &&
+      this.currentStage.preBossDialogue.length > 0 &&
+      !this.rpgState.hasSeenPreBossDialogue(this.currentStage.id)
+        ? this.currentStage.preBossDialogue
+        : null;
+
+    // Trigger Opening Scene Dialogue Popup automatically when configured (e.g. Stage 1-1 / 3-10 pre-boss)
+    const entryLines = preBossLines ?? this.currentStage.openingDialogue ?? null;
+    if (entryLines && entryLines.length > 0) {
+      if (preBossLines) {
+        this.rpgState.markPreBossDialogueSeen(this.currentStage.id);
+      }
       this.overlayActive = true;
       this.time.delayedCall(260, () => {
         this.activeDialogue = new DialogueModal(this, {
           headerLabel: `${this.rpgState.getStageLabel()} · ${this.currentStage.title}`,
-          lines: this.currentStage.openingDialogue!,
+          lines: entryLines,
           finalPrompt: 'Begin Encounter ▸',
           onComplete: () => {
             this.activeDialogue = undefined;
             this.overlayActive = false;
             if (this.currentStage.isBoss) {
-              void this.playBossPhaseIntroCinematic(1, `BOSS: ${enc?.name.toUpperCase() ?? 'GUARDIAN'}`);
+              void this.playBossPhaseIntroCinematic(
+                1,
+                `BOSS: ${enc?.name.toUpperCase() ?? 'GUARDIAN'}`
+              ).then(() => this.showRoundStartTipCard());
+            } else {
+              this.showRoundStartTipCard();
             }
           },
         });
@@ -310,8 +362,12 @@ export class GameScene extends Phaser.Scene {
     } else if (this.currentStage.isBoss && enc) {
       // Full-screen Phase 1 Boss Intro Cinematic before unlocking the board
       this.time.delayedCall(280, () => {
-        void this.playBossPhaseIntroCinematic(1, `BOSS: ${enc.name.toUpperCase()}`);
+        void this.playBossPhaseIntroCinematic(1, `BOSS: ${enc.name.toUpperCase()}`).then(() =>
+          this.showRoundStartTipCard()
+        );
       });
+    } else {
+      this.time.delayedCall(380, () => this.showRoundStartTipCard());
     }
   }
 
@@ -562,7 +618,7 @@ export class GameScene extends Phaser.Scene {
           : 0x26d99a;
 
     // Towering box-free framing: bosses sit slightly behind top HUD cards & Corruption Bar (depth 4)
-    this.enemyRig = this.add.container(this.enemyBaseX, this.enemyBaseY).setDepth(isBoss ? 4 : 5);
+    this.enemyRig = this.add.container(this.enemyBaseX, this.enemyBaseY).setDepth(2);
 
     this.enemyAura = this.add
       .image(0, 4, 'fx-orb')
@@ -574,7 +630,7 @@ export class GameScene extends Phaser.Scene {
     const freeKey = this.textures.exists(`${enc.portraitKey}-free`)
       ? `${enc.portraitKey}-free`
       : enc.portraitKey;
-    const baseSize = isBoss ? 258 : 166;
+    const baseSize = isBoss ? 330 : 216; // +30% larger guardians & beasts across all chapters
     const variantScale = enc.scale ?? 1.0;
     this.enemyPortrait = this.add.image(0, 0, freeKey);
     this.enemyPortrait.setDisplaySize(baseSize * variantScale, baseSize * variantScale);
@@ -862,7 +918,40 @@ export class GameScene extends Phaser.Scene {
         ease: 'Sine.easeInOut',
       });
 
-      container.add([bg, fill, icon, labelText, countText, vineOverlay]);
+      // Chapter 3: Consistent pale-cyan icy glow / frosted ring on icedObjectiveElement badge
+      // (both single-objective 3-1 and dual-objective 3-2..3-10 stages!)
+      const isIcedBadge = this.currentStage.encounter?.icedObjectiveElement === obj.element;
+      const children: Phaser.GameObjects.GameObject[] = [bg, fill, icon, labelText, countText, vineOverlay];
+      if (isIcedBadge) {
+        const frostGlow = this.add.graphics();
+        frostGlow.lineStyle(5, 0xa8e6ff, 0.32);
+        frostGlow.strokeRoundedRect(-4, -4, badgeW + 8, badgeH + 8, 16);
+        frostGlow.lineStyle(2.4, 0xd8f6ff, 0.92);
+        frostGlow.strokeRoundedRect(-1, -1, badgeW + 2, badgeH + 2, 13.5);
+        this.tweens.add({
+          targets: frostGlow,
+          alpha: { from: 0.55, to: 1.0 },
+          duration: 1150,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        children.unshift(frostGlow);
+      }
+
+      const badgeHit = this.add
+        .rectangle(badgeW / 2, badgeH / 2, badgeW, badgeH, 0xffffff, 0)
+        .setInteractive({ useHandCursor: true });
+      badgeHit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        pointer.event?.stopPropagation();
+        if (this.isInputLocked()) return;
+        audioSynth.unlock();
+        audioSynth.playSelect();
+        this.openObjectiveHelpModal();
+      });
+      children.push(badgeHit);
+
+      container.add(children);
       this.objectiveBadges.push({
         element: obj.element,
         container,
@@ -1036,7 +1125,7 @@ export class GameScene extends Phaser.Scene {
     const frameLeft = LAYOUT.boardCenterX - BOARD_OUTER_SIZE / 2;
     const frameTop = LAYOUT.boardCenterY - BOARD_OUTER_SIZE / 2;
 
-    const frame = this.add.graphics();
+    const frame = this.add.graphics().setDepth(6);
     // Deep grounding drop shadow
     frame.fillStyle(0x040b09, 0.78);
     frame.fillRoundedRect(frameLeft - 4, frameTop + 6, BOARD_OUTER_SIZE + 8, BOARD_OUTER_SIZE + 8, 22);
@@ -1084,10 +1173,10 @@ export class GameScene extends Phaser.Scene {
         .image(LAYOUT.boardCenterX, LAYOUT.boardCenterY, 'logo-crest')
         .setDisplaySize(BOARD_INNER_SIZE * 0.84, BOARD_INNER_SIZE * 0.84)
         .setAlpha(0.085)
-        .setDepth(1);
+        .setDepth(7);
     }
 
-    const cellGfx = this.add.graphics().setDepth(2);
+    const cellGfx = this.add.graphics().setDepth(8);
     for (let r = 0; r < LAYOUT.gridRows; r++) {
       for (let c = 0; c < LAYOUT.gridCols; c++) {
         const { x, y } = this.gridToScreen(r, c);
@@ -1341,7 +1430,7 @@ export class GameScene extends Phaser.Scene {
       const container = this.add.container(sx + spellBtnW / 2, spellRowY + spellBtnH / 2).setDepth(22);
 
       const glow = this.add.graphics();
-      const frame = this.add.graphics();
+      const frame = this.add.graphics().setDepth(6);
       const chargeFill = this.add.graphics();
 
       // Circular RPG skill socket backing behind the spell icon
@@ -2186,6 +2275,7 @@ export class GameScene extends Phaser.Scene {
     let comboStep = 0;
     let totalObjectiveHits = 0;
     let totalSpecialsFired = 0;
+    let totalTilesCleared = 0;
     let staggeringWeaveTriggered = false;
     const pendingOrbPromises: Promise<void>[] = [];
 
@@ -2261,6 +2351,8 @@ export class GameScene extends Phaser.Scene {
         allFreedGlare.length > 0 ? this.rpgState.recordGlareCleared(allFreedGlare) : [];
       const allImpacts = [...objectiveImpacts, ...glareImpacts];
       totalObjectiveHits += allImpacts.length;
+      totalTilesCleared +=
+        clearedTiles.length + allFreedGlare.length + adjacentFrostFreed.length;
 
       // Sync briar & boss glare freeze state immediately after clearing tiles
       this.rpgState.briarFreezeActive = this.board.hasBriarEntangledTiles();
@@ -2294,6 +2386,7 @@ export class GameScene extends Phaser.Scene {
       // Chapter 3: Collect any Lantern drop-objective tiles that reached the bottom row
       const collectedLanterns = this.board.collectBottomRowLanterns();
       if (collectedLanterns.length > 0) {
+        totalTilesCleared += collectedLanterns.length;
         const lanternImpacts = this.rpgState.recordLanternsCollected(collectedLanterns);
         await this.animateLanternsCollected(collectedLanterns);
         if (lanternImpacts.length > 0) {
@@ -2310,6 +2403,11 @@ export class GameScene extends Phaser.Scene {
 
     if (pendingOrbPromises.length > 0) {
       await Promise.all(pendingOrbPromises);
+    }
+
+    // Candy Crush-style unobtrusive fantasy combo streak callout (8+ tiles cleared in one move)
+    if (totalTilesCleared >= 8) {
+      this.playComboStreakCallout(totalTilesCleared);
     }
 
     this.animateEnemyHpBarTo(this.rpgState.getEnemyHpPercent(), 120);
@@ -2352,6 +2450,24 @@ export class GameScene extends Phaser.Scene {
         await this.delay(240);
         this.showDefeatOverlay();
         return;
+      }
+    }
+
+    // Chapter 3 Signature Passive — Rime Sheen (rolls once per damaging move!)
+    if (
+      totalObjectiveHits > 0 &&
+      (enc?.passiveId === 'rime-sheen' || enc?.passiveName === 'Rime Sheen') &&
+      !this.rpgState.isEncounterComplete() &&
+      !this.rpgState.isHeroDefeated() &&
+      Math.random() < this.rpgState.currentRimeChance
+    ) {
+      const frostCount = enc.passiveFrostCount ?? 2;
+      const frozen = this.board.frostRandomTiles(
+        frostCount,
+        enc.icedObjectiveElement ?? []
+      );
+      if (frozen.length > 0) {
+        await this.playRimeSheenTrigger(frozen);
       }
     }
 
@@ -3157,27 +3273,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnMatchBurst(x: number, y: number, tint: number, count = 6): void {
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + Phaser.Math.FloatBetween(-0.25, 0.25);
-      const dist = Phaser.Math.FloatBetween(18, 42);
-      const spark = this.add
-        .image(x, y, i % 2 === 0 ? 'fx-spark' : 'fx-orb')
-        .setScale(Phaser.Math.FloatBetween(0.3, 0.56))
-        .setTint(tint)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(28);
-
-      this.tweens.add({
-        targets: spark,
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist,
-        alpha: 0,
-        scale: 0.05,
-        duration: Phaser.Math.Between(260, 400),
-        ease: 'Quad.easeOut',
-        onComplete: () => spark.destroy(),
-      });
-    }
+    spawnParticleBurst(this, x, y, tint, count);
   }
 
   private async launchObjectiveOrbs(
@@ -6202,6 +6298,129 @@ export class GameScene extends Phaser.Scene {
   // HERO INSPECT POPUP (Type, Weaknesses, Active & Passive Abilities)
   // ---------------------------------------------------------------------------
 
+  /**
+   * Returns concise, context-relevant objective help copy + icon keys for the active stage & phase.
+   */
+  private getObjectiveHelpCopy(): {
+    title: string;
+    shortTip: string;
+    iconKeys: string[];
+    summary: string;
+    tipLine: string;
+    accentColor: number;
+  } {
+    const enc = this.currentStage.encounter;
+    const objMetas = this.rpgState.objectives.map((o) => this.getObjectiveMeta(o.element));
+    const objLabels = objMetas.map((m) => m.label);
+    const objIcons = objMetas.map((m) => m.textureKey);
+    const hasGlare = this.rpgState.objectives.some((o) => o.element === 'glare');
+    const hasLantern = this.rpgState.objectives.some((o) => o.element === 'lantern');
+    const icedEl = enc?.icedObjectiveElement;
+
+    if (this.rpgState.briarFreezeActive) {
+      return {
+        title: 'Briar Vines Locked',
+        shortTip: 'Clear Briar vines to unlock your objective!',
+        iconKeys: objIcons,
+        summary: 'Match braided Briar tiles to clear the vines.',
+        tipLine: 'Then finish matching the shown tiles to drain Corruption.',
+        accentColor: 0xc77dff,
+      };
+    }
+
+    if (this.rpgState.glareFreezeActive) {
+      return {
+        title: 'Glare Locked',
+        shortTip: 'Match with or beside Blinded tiles!',
+        iconKeys: ['sun-glare-tile', ...objIcons],
+        summary: 'Break Sun-Glazed tiles by matching with or next to them.',
+        tipLine: 'Then finish matching to drain Corruption.',
+        accentColor: 0xffe082,
+      };
+    }
+
+    if (icedEl && hasLantern) {
+      const icedMeta = this.getObjectiveMeta(icedEl);
+      return {
+        title: 'Ice & Lanterns',
+        shortTip: 'Crack ice for gems & guide Lanterns down!',
+        iconKeys: ['frost-lock-tile', icedMeta.textureKey, 'lantern-tile'],
+        summary: `Match beside ice blocks to reveal ${icedMeta.label}.`,
+        tipLine: 'Swap Lanterns sideways & drop them to the bottom row.',
+        accentColor: 0xa8e6ff,
+      };
+    }
+
+    if (icedEl) {
+      const icedMeta = this.getObjectiveMeta(icedEl);
+      return {
+        title: 'Frost-Lock Ice',
+        shortTip: 'Break ice blocks by matching next to them!',
+        iconKeys: ['frost-lock-tile', icedMeta.textureKey],
+        summary: `Match next to ice blocks to reveal ${icedMeta.label}.`,
+        tipLine: 'Collect the revealed tiles to drain Corruption.',
+        accentColor: 0xa8e6ff,
+      };
+    }
+
+    if (hasGlare || (enc?.startingBlindedTiles ?? 0) > 0) {
+      return {
+        title: 'Sun-Glare',
+        shortTip: 'Cure Blinded tiles while you match!',
+        iconKeys: objIcons,
+        summary: 'Match with or beside Blinded tiles to clear them.',
+        tipLine: 'Blinded tiles stay on the board once cured.',
+        accentColor: 0xf5c84c,
+      };
+    }
+
+    if (objLabels.length >= 2) {
+      return {
+        title: 'Objectives',
+        shortTip: `Match ${objLabels[0]} & ${objLabels[1]} to heal!`,
+        iconKeys: objIcons,
+        summary: 'Match both tiles below to drain the Corruption Bar.',
+        tipLine: 'Reach 0% Corruption to heal the guardian!',
+        accentColor: THEME.goldBright,
+      };
+    }
+
+    const singleLabel = objLabels[0] ?? 'Elements';
+    return {
+      title: 'Objective',
+      shortTip: `Match ${singleLabel} to drain Corruption!`,
+      iconKeys: objIcons,
+      summary: `Match ${singleLabel} tiles to drain the Corruption Bar.`,
+      tipLine: 'Reach 0% Corruption to heal the guardian!',
+      accentColor: THEME.goldBright,
+    };
+  }
+
+  /**
+   * Opens a clean dark-wood & burnished-gold popup with concise, icon-driven help
+   * when the player taps either objective badge in the top HUD.
+   */
+  private openObjectiveHelpModal(): void {
+    if (this.overlayActive) return;
+    this.overlayActive = true;
+    openObjectiveHelpModalUI(this, this.getObjectiveHelpCopy(), () => {
+      this.overlayActive = false;
+    });
+  }
+
+  private showRoundStartTipCard(): void {
+    showRoundStartTipCardUI(this, this.getObjectiveHelpCopy());
+  }
+
+  private playComboStreakCallout(tilesCleared: number): void {
+    playComboStreakCalloutFX(
+      this,
+      tilesCleared,
+      GAME_WIDTH / 2,
+      LAYOUT.boardCenterY - 12
+    );
+  }
+
   private openHeroInfoModal(): void {
     if (this.heroInfoOverlay) return;
     const hero = this.rpgState.getActiveHero();
@@ -6565,13 +6784,17 @@ export class GameScene extends Phaser.Scene {
 
     if (hasPassive) {
       const pY = -cardH / 2 + 392;
+      const isRime = enc.passiveId === 'rime-sheen' || enc.passiveName === 'Rime Sheen';
       const pBox = this.add.graphics();
-      pBox.fillStyle(0x281f0b, 0.95);
+      pBox.fillStyle(isRime ? 0x0b1f2b : 0x281f0b, 0.95);
       pBox.fillRoundedRect(-cardW / 2 + 24, pY, cardW - 48, 86, 13);
-      pBox.lineStyle(2, 0xf5c84c, 0.95);
+      pBox.lineStyle(2, isRime ? 0xa8e6ff : 0xf5c84c, 0.95);
       pBox.strokeRoundedRect(-cardW / 2 + 24, pY, cardW - 48, 86, 13);
 
-      const chancePct = Math.round(this.rpgState.currentReflectChance * 1000) / 10;
+      const rawChance = isRime
+        ? this.rpgState.currentRimeChance
+        : this.rpgState.currentReflectChance;
+      const chancePct = Math.round(rawChance * 1000) / 10;
       const pTitle = this.add.text(
         -cardW / 2 + 40,
         pY + 10,
@@ -6580,13 +6803,15 @@ export class GameScene extends Phaser.Scene {
           fontFamily: FONT_TITLE,
           fontSize: '12.5px',
           fontStyle: 'bold',
-          color: '#ffe082',
+          color: isRime ? '#a8e6ff' : '#ffe082',
         }
       );
       const pDesc = this.add.text(
         -cardW / 2 + 40,
         pY + 34,
-        '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
+        isRime
+          ? '20% chance when damaged to chill 2 random tiles into opaque Frost-Lock ice. (+2.5% chance after each attack, up to 30% max.)'
+          : '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
         {
           fontFamily: FONT_BODY,
           fontSize: '14.5px',
@@ -6746,7 +6971,11 @@ export class GameScene extends Phaser.Scene {
   // BOSS PHASE INTRO CINEMATIC, PHASE 2 EVOLUTION & LEAVE CONFIRM MODAL
   // ---------------------------------------------------------------------------
 
-  private async playBossPhaseIntroCinematic(phase: 1 | 2, bannerTitle: string): Promise<void> {
+  private async playBossPhaseIntroCinematic(
+    phase: 1 | 2,
+    bannerTitle: string,
+    bossQuote?: string
+  ): Promise<void> {
     if (!this.enemyRig) return;
     this.overlayActive = true;
     this.enemyAnimOverride = true;
@@ -6808,12 +7037,17 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
-    // Bold Cinzel Decorative Boss Callout Banner
-    const banner = this.add.container(GAME_WIDTH / 2, 616).setScale(0.7).setAlpha(0);
-    const bW = 472;
-    const bH = 82;
+    // Bold Cinzel Decorative Boss Callout Banner (+ optional spoken Phase 2 quote!)
+    // Placed directly on the scene at depth 180 so it ALWAYS renders cleanly IN FRONT of enemyRig (170)!
+    const banner = this.add
+      .container(GAME_WIDTH / 2, 636)
+      .setDepth(180)
+      .setScale(0.7)
+      .setAlpha(0);
+    const bW = 492;
+    const bH = bossQuote ? 142 : 90;
     const bBg = this.add.graphics();
-    bBg.fillStyle(0x06100c, 0.88);
+    bBg.fillStyle(0x06100c, 0.9);
     bBg.fillRoundedRect(-bW / 2, -bH / 2 + 4, bW, bH, 16);
     bBg.fillGradientStyle(0x3a1c28, 0x3a1c28, 0x160a18, 0x160a18, 0.98);
     bBg.fillRoundedRect(-bW / 2, -bH / 2, bW, bH, 16);
@@ -6821,20 +7055,33 @@ export class GameScene extends Phaser.Scene {
     bBg.strokeRoundedRect(-bW / 2, -bH / 2, bW, bH, 16);
 
     const bTxt = this.add
-      .text(0, 0, bannerTitle, {
+      .text(0, bossQuote ? -28 : 0, bannerTitle, {
         fontFamily: FONT_DECORATIVE,
-        fontSize: '21px',
+        fontSize: '25px',
         fontStyle: 'bold',
         color: THEME.goldText,
         stroke: '#0B1F1A',
-        strokeThickness: 5,
+        strokeThickness: 6,
         align: 'center',
         wordWrap: { width: bW - 28 },
       })
       .setOrigin(0.5);
     applyGoldGradient(bTxt, '#FFE082', '#D98A00', '#0B1F1A', 5);
     banner.add([bBg, bTxt]);
-    cineRoot.add(banner);
+    if (bossQuote) {
+      const qTxt = this.add
+        .text(0, 26, `"${bossQuote}"`, {
+          fontFamily: FONT_BODY,
+          fontSize: '25px',
+          fontStyle: 'italic',
+          color: '#fff6dc',
+          align: 'center',
+          wordWrap: { width: bW - 36 },
+          lineSpacing: 4,
+        })
+        .setOrigin(0.5);
+      banner.add(qTxt);
+    }
 
     // Bring boss front-and-center above the scrim
     this.enemyRig.setDepth(170);
@@ -6868,15 +7115,36 @@ export class GameScene extends Phaser.Scene {
     ]);
 
     this.enemyRig.setDepth(origDepth);
+    banner.destroy(true);
     cineRoot.destroy(true);
     this.enemyAnimOverride = false;
     this.overlayActive = false;
+  }
+
+  /**
+   * Rewards the player for completing a boss/mini-boss objective by stunning
+   * the guardian for 1 turn with a dizzy wobble animation and callout.
+   */
+  private async playBossStunAnimation(quote: string): Promise<void> {
+    this.rpgState.turnsUntilEnemyAction += 1;
+    this.refreshEnemyIntent();
+    this.spawnBoonCallout(this.enemyBaseX, this.enemyBaseY - 68, 'STUNNED! +1 TURN', '#ffe082', 28);
+    this.triggerEnemyReaction('bad', quote);
+
+    if (!this.enemyRig) return;
+    await this.tweenTo(this.enemyRig, { angle: -8, scaleX: 0.95, scaleY: 0.95 }, 130, 'Quad.easeOut');
+    await this.tweenTo(this.enemyRig, { angle: 8, scaleX: 0.96, scaleY: 0.96 }, 150, 'Sine.easeInOut');
+    await this.tweenTo(this.enemyRig, { angle: -5, scaleX: 0.98, scaleY: 0.98 }, 130, 'Sine.easeInOut');
+    await this.tweenTo(this.enemyRig, { angle: 0, scaleX: this.enemyBaseScale, scaleY: this.enemyBaseScale }, 180, 'Back.easeOut');
   }
 
   private async triggerBriarBossPhase2(): Promise<void> {
     this.rpgState.bossPhase = 2;
     this.enemyBaseScale = 1.12;
     audioSynth.setMusicTrack('boss-elevated');
+
+    // Subtle 1-turn stun reward when the player finishes Phase 1 objective!
+    await this.playBossStunAnimation('My roots...!');
 
     // Evolve visual rune cracks & pulsing amethyst-gold aura
     if (this.bossRuneOverlay) {
@@ -6889,7 +7157,11 @@ export class GameScene extends Phaser.Scene {
       this.enemyPortrait.setTint(0xe0c8ff);
     }
 
-    await this.playBossPhaseIntroCinematic(2, 'PHASE 2: BRIAR AWAKENED');
+    await this.playBossPhaseIntroCinematic(
+      2,
+      'PHASE 2: BRIAR AWAKENED',
+      'Grrr... enough! My briars will hold your threads still!'
+    );
 
     // Weave 3 Briar-entangled tiles onto the board
     const entangled = this.board.entangleRandomTiles(3);
@@ -6906,16 +7178,25 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Stage 2-8 Solstice Roc Phase 2 evolution:
-   * Plays `PHASE 2: HIGH-NOON SCORCH`, spawns 4 Blinded tiles that freeze the remaining objective.
+   * Stuns the Roc for 1 turn, plays `PHASE 2: HIGH-NOON SCORCH` with spoken quote,
+   * and spawns 4 Blinded tiles that freeze the remaining objective.
    */
   private async triggerSolsticeRocPhase2(): Promise<void> {
     this.rpgState.bossPhase = 2;
     this.enemyBaseScale = 1.12;
     audioSynth.setMusicTrack('boss-elevated');
+
+    // Subtle 1-turn stun reward when the player finishes Phase 1 objective!
+    await this.playBossStunAnimation('Agh... my glare!');
+
     if (this.enemyAura) this.enemyAura.setTint(0xfff0a6);
     if (this.enemyPortrait) this.enemyPortrait.setTint(0xfff6cc);
 
-    await this.playBossPhaseIntroCinematic(2, 'PHASE 2: HIGH-NOON SCORCH');
+    await this.playBossPhaseIntroCinematic(
+      2,
+      'PHASE 2: HIGH-NOON SCORCH',
+      'No more dusk! Feel the blaze of high noon!'
+    );
 
     const blinded = this.board.blindRandomTiles(4, true);
     for (const t of blinded) {
@@ -6927,6 +7208,56 @@ export class GameScene extends Phaser.Scene {
     this.refreshObjectiveBadges();
     this.refreshEnemyIntent();
     this.showBanner('Shatter the Sun-Glare to unfreeze the objective!');
+  }
+
+  /**
+   * Chapter 3 Signature Passive — Rime Sheen:
+   * Floating pale-cyan callout, shimmering frost ripple from the Guardian down to 2 random tiles,
+   * crisp crystalline chime, and snaps opaque `frost-lock-tile` overlays into place.
+   */
+  private async playRimeSheenTrigger(frozenTiles: TileData[]): Promise<void> {
+    const originX = this.enemyBaseX;
+    const originY = this.enemyBaseY;
+    this.spawnBoonCallout(originX, originY - 46, 'RIME SHEEN!', '#a8e6ff', 28);
+    audioSynth.playSpell('water');
+
+    const charge = this.add
+      .image(originX, originY, 'fx-orb')
+      .setScale(0.75)
+      .setTint(0xa8e6ff)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(54);
+    await this.tweenTo(charge, { scale: 2.1, alpha: 0 }, 340, 'Cubic.easeOut');
+    charge.destroy();
+
+    const ripplePromises = frozenTiles.map((tile, idx) => {
+      const dest = this.gridToScreen(tile.row, tile.col);
+      const orb = this.add
+        .image(originX, originY, 'fx-spark')
+        .setScale(0.7)
+        .setTint(0xd8f6ff)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(55);
+      return new Promise<void>((resolve) => {
+        this.tweens.add({
+          targets: orb,
+          x: dest.x,
+          y: dest.y,
+          delay: idx * 70,
+          duration: 340,
+          ease: 'Cubic.easeInOut',
+          onComplete: () => {
+            orb.destroy();
+            this.spawnMatchBurst(dest.x, dest.y, 0xa8e6ff, 9);
+            const vis = this.tileContainers.get(tile.id);
+            if (vis) this.attachFrostLockOverlay(vis);
+            resolve();
+          },
+        });
+      });
+    });
+
+    await Promise.all(ripplePromises);
   }
 
   /**

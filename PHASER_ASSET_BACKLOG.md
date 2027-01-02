@@ -5,8 +5,21 @@ Systematic tracker of all currently procedural / Phaser-drawn art assets in **Wi
 > **Note:** This is strictly an art-production checklist, not a Game Design Document. The single source of truth GDD remains in Google Docs.
 
 ## Summary Counts
-- **Total Pending Items:** **19** standalone painted assets (plus **7** matching empty-slot silhouettes that can either be desaturated copies or kept minimal)
-- **Completed:** 0 / 19
+- **Total Pending Items:** **26** standalone painted assets (plus **7** matching empty-slot silhouettes that can either be desaturated copies or kept minimal)
+- **Completed:** 0 / 26
+
+---
+
+## 0. Chapter 3 Guardian Portraits (Blocked by HTTP 429 Quota — 7 Pending)
+Style anchor: High-contrast painted cozy fantasy creature portrait, thick dark outline, transparent background, no text.
+
+- [ ] `guardian-rime-beetle.png` — Rime-Shell Beetle (`3-1`)
+- [ ] `guardian-glacier-wisp.png` — Glacier Wisp (`3-2`)
+- [ ] `guardian-hoarfrost-lynx.png` — Hoarfrost Lynx (`3-3` & `3-8`)
+- [ ] `guardian-snowdrift-owl.png` — Snowdrift Owl (`3-5` & `3-9`)
+- [ ] `guardian-crystal-goat.png` — Crystal-Horn Goat (`3-6`)
+- [ ] `guardian-boreal-stag.png` — Boreal Stag (`3-7`)
+- [ ] `boss-permafrost-mammoth.png` — Permafrost Mammoth Boss (`3-10`)
 
 ---
 

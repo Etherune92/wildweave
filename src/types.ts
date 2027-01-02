@@ -194,18 +194,39 @@ export interface EncounterConfig {
   // Bestiary & Chapter 2 fields
   attackName?: string;
   attackDesc?: string;
-  attackEffect?: 'none' | 'blind-1' | 'blind-center-1' | 'shield-or-blind';
+  attackEffect?:
+    | 'none'
+    | 'blind-1'
+    | 'blind-center-1'
+    | 'shield-or-blind'
+    | 'frost-2'
+    | 'frost-1-ward-2'
+    | 'frost-1-siphon-2'
+    | 'frost-2-lower'
+    | 'spit-2-frost-1'
+    | 'frost-2-siphon-2'
+    | 'frost-2-ward-2';
   startingBlindedTiles?: number;
   clusterBlindedTiles?: boolean;
   /** Optional wave-based glare tile counts (strictly capped at 3 waves total per encounter). */
   glareWaves?: number[];
   /** Explicit cap on total glare waves per encounter (always <= 3). */
   maxGlareWaves?: number;
+  // Chapter 3 Frost-Lock & Lantern fields
+  /** Exclusive element that never spawns naturally and is 100% revealed when cracking Frost-Lock ice. */
+  icedObjectiveElement?: ElementType;
+  startingFrostTiles?: number;
+  startingLanterns?: number;
   primaryElement?: ElementType;
+  passiveId?: 'refracted-glare' | 'rime-sheen';
   passiveName?: string;
   passiveBaseReflectChance?: number;
   passiveReflectStep?: number;
   passiveReflectMax?: number;
+  passiveBaseChance?: number;
+  passiveChanceStep?: number;
+  passiveMaxChance?: number;
+  passiveFrostCount?: number;
 }
 
 export type StageType = 'combat' | 'narrative';
@@ -217,6 +238,18 @@ export interface DialogueLine {
   accentColor?: number;
 }
 
+export interface ChapterBonusNodeConfig {
+  id: string;
+  title: string;
+  kind: 'minigame' | 'shop' | 'quest';
+  subtitle: string;
+  /** Triggered after clearing this stage ID (e.g., '3-4'). */
+  unlockAfterStageId: string;
+  /** Logical map coordinates on the chapter's 540x960 world map. */
+  x: number;
+  y: number;
+}
+
 export interface ChapterStageConfig {
   id: string;
   chapterNumber: number;
@@ -226,6 +259,7 @@ export interface ChapterStageConfig {
   isBoss?: boolean;
   encounter?: EncounterConfig;
   openingDialogue?: DialogueLine[];
+  preBossDialogue?: DialogueLine[];
   narrativeDialogue?: DialogueLine[];
   endingDialogue?: DialogueLine[];
 }
@@ -291,7 +325,7 @@ export interface EquipmentItemConfig {
 
 export interface BestiaryEntryConfig {
   id: string;
-  chapter: 1 | 2;
+  chapter: 1 | 2 | 3;
   name: string;
   stages: string;
   portraitKey: string;

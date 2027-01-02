@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, THEME } from '../config';
-import { sharedRpgState } from '../game/RpgState';
+import { CHAPTER_3_BONUS_NODES, sharedRpgState } from '../game/RpgState';
 import { audioSynth } from '../game/AudioSynth';
-import { ELEMENT_META, ElementType, ObjectiveKey } from '../types';
+import { ChapterBonusNodeConfig, ELEMENT_META, ElementType, ObjectiveKey } from '../types';
 import { drawWildweaveButton } from '../ui/WildweaveButton';
 import { revealMistOnEnter, runMistTransition } from '../ui/MistTransition';
 import {
@@ -54,6 +54,19 @@ const CHAPTER_2_NODE_COORDS: readonly NodeCoord[] = [
   { x: 270, y: 126, isBoss: true }, // 2-8 Crown of the Canopy (Boss)
 ];
 
+const CHAPTER_3_NODE_COORDS: readonly NodeCoord[] = [
+  { x: 270, y: 868 }, // 3-1 Snowdrift Trail
+  { x: 366, y: 794 }, // 3-2 Frozen Creek Crossing
+  { x: 174, y: 720 }, // 3-3 Pine-Rime Outpost
+  { x: 270, y: 644, isNarrative: true }, // 3-4 The Silent Hearth (Narrative)
+  { x: 374, y: 562 }, // 3-5 Lantern-Lit Pass
+  { x: 174, y: 486 }, // 3-6 Echoing Ravine
+  { x: 366, y: 408 }, // 3-7 Whiteout Ascent
+  { x: 178, y: 326 }, // 3-8 Frost-Veil Ridge
+  { x: 356, y: 244 }, // 3-9 Aurora Hollow
+  { x: 270, y: 146, isBoss: true }, // 3-10 Summit Citadel (Boss)
+];
+
 /**
  * Candy Crush–style bottom-to-top Overworld Map for Chapter 1 (The Twilight Woods):
  * - Displays `world-map-ch1` with glowing dotted golden path connecting all 8 clearings.
@@ -95,13 +108,19 @@ export class WorldMapScene extends Phaser.Scene {
     const chapter = sharedRpgState.getCurrentChapter();
     const stages = chapter.stages;
     this.activeNodeCoords =
-      chapterIndex === 1 ? CHAPTER_2_NODE_COORDS : CHAPTER_1_NODE_COORDS;
+      chapterIndex === 2
+        ? CHAPTER_3_NODE_COORDS
+        : chapterIndex === 1
+          ? CHAPTER_2_NODE_COORDS
+          : CHAPTER_1_NODE_COORDS;
 
-    // 1. Illustrated overworld backdrop filling 9:16 viewport (Ch. 1 or Ch. 2!)
+    // 1. Illustrated overworld backdrop filling 9:16 viewport (Ch. 1, Ch. 2, or Ch. 3!)
     const mapKey =
-      chapterIndex === 1 && this.textures.exists('world-map-ch2')
-        ? 'world-map-ch2'
-        : 'world-map-ch1';
+      chapterIndex === 2 && this.textures.exists('world-map-ch3')
+        ? 'world-map-ch3'
+        : chapterIndex === 1 && this.textures.exists('world-map-ch2')
+          ? 'world-map-ch2'
+          : 'world-map-ch1';
     const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, mapKey);
     const coverScale = Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height);
     bg.setScale(coverScale);
@@ -147,13 +166,23 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.startTokenIdleBob(startCoord.y - 34);
 
-    // 4b. Chapter Transition Portal (CH. 1 top -> CH. 2, CH. 2 bottom -> CH. 1)
+    // 4b. Chapter Transition Portals (CH. 1 <-> CH. 2 <-> CH. 3)
     if (chapterIndex === 0) {
       const ch2Unlocked =
         sharedRpgState.isStageCompleted('1-8') || sharedRpgState.isGodModeEnabled();
       this.createChapterPortal(468, 198, 'CH. 2', ch2Unlocked, 1);
     } else if (chapterIndex === 1) {
       this.createChapterPortal(92, 846, 'CH. 1', true, 0);
+      const ch3Unlocked =
+        sharedRpgState.isStageCompleted('2-8') || sharedRpgState.isGodModeEnabled();
+      this.createChapterPortal(456, 134, 'CH. 3', ch3Unlocked, 2);
+    } else if (chapterIndex === 2) {
+      this.createChapterPortal(86, 868, 'CH. 2', true, 1);
+    }
+
+    // 4c. Chapter 3+ Dynamic Bonus Side-Nodes (alcove minigame / shop / quest)
+    if (chapterIndex === 2) {
+      this.renderChapter3BonusNodes();
     }
 
     // 5. Header chrome: Home button (left), Chapter title (center), logo-icon badge (right)
@@ -189,6 +218,255 @@ export class WorldMapScene extends Phaser.Scene {
 
     // Part misty-fog smoothly if arriving via runMistTransition
     revealMistOnEnter(this);
+  }
+
+  /**
+   * Renders unlocked Chapter 3 alcove bonus side-nodes (Glacier Hole Casting,
+   * Sera's Hearth-Cart, Lost Lantern). If any unlocked node hasn't been revealed yet,
+   * runs the Bonus Node Reveal Camera Sequence:
+   *   1) Smoothly pan camera to the alcove node
+   *   2) Glow & pulse the node softly
+   *   3) Show a decorative dark-wood/burnished-gold notification popup
+   *   4) On confirm, mark seen & pan smoothly back to the main path
+   */
+  private renderChapter3BonusNodes(): void {
+    const newlyUnlocked: ChapterBonusNodeConfig[] = [];
+
+    const ch3CompleteViaGodMode =
+      sharedRpgState.isGodModeEnabled() && sharedRpgState.getGodModeChapterSliderValue() >= 3;
+
+    for (const node of CHAPTER_3_BONUS_NODES) {
+      const unlocked =
+        sharedRpgState.isStageCompleted(node.unlockAfterStageId) || ch3CompleteViaGodMode;
+      if (!unlocked) continue;
+
+      const accent =
+        node.kind === 'minigame'
+          ? 0x6cb8ff
+          : node.kind === 'shop'
+            ? 0xf5a607
+            : 0xc785ff;
+      const badgeGlyph =
+        node.kind === 'minigame' ? '❄' : node.kind === 'shop' ? '✦' : '✧';
+
+      const nodeContainer = this.add.container(node.x, node.y).setDepth(18);
+      const glow = this.add.graphics();
+      glow.fillStyle(accent, 0.24);
+      glow.fillCircle(0, 0, 34);
+      glow.lineStyle(3, accent, 0.65);
+      glow.strokeCircle(0, 0, 30);
+
+      const disc = this.add.graphics();
+      disc.fillStyle(THEME.woodDark, 0.96);
+      disc.fillCircle(0, 0, 23);
+      disc.lineStyle(2.6, THEME.goldBright, 1);
+      disc.strokeCircle(0, 0, 23);
+
+      const iconTxt = this.add
+        .text(0, -1, badgeGlyph, {
+          fontFamily: FONT_TITLE,
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: '#ffe082',
+        })
+        .setOrigin(0.5);
+
+      const labelTxt = this.add
+        .text(0, 32, node.title, {
+          fontFamily: FONT_TITLE,
+          fontSize: '11.5px',
+          fontStyle: 'bold',
+          color: THEME.parchment,
+          stroke: '#06111c',
+          strokeThickness: 4,
+          align: 'center',
+          wordWrap: { width: 112 },
+        })
+        .setOrigin(0.5, 0);
+
+      nodeContainer.add([glow, disc, iconTxt, labelTxt]);
+
+      this.tweens.add({
+        targets: glow,
+        alpha: { from: 0.45, to: 1 },
+        scale: { from: 0.92, to: 1.18 },
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+
+      const hit = this.add.zone(0, 0, 56, 56).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => {
+        if (this.previewOverlay || this.isTraveling) return;
+        audioSynth.unlock();
+        audioSynth.playSelect();
+        this.openBonusNodePopup(node, false);
+      });
+      nodeContainer.add(hit);
+
+      if (!sharedRpgState.hasSeenBonusNode(node.id)) {
+        newlyUnlocked.push(node);
+      }
+    }
+
+    if (newlyUnlocked.length > 0) {
+      this.time.delayedCall(450, () => {
+        this.playBonusNodeRevealSequence(newlyUnlocked, 0);
+      });
+    }
+  }
+
+  private playBonusNodeRevealSequence(
+    queue: ChapterBonusNodeConfig[],
+    idx: number
+  ): void {
+    const node = queue[idx];
+    if (!node) {
+      this.cameras.main.pan(GAME_WIDTH / 2, GAME_HEIGHT / 2, 540, 'Sine.easeInOut');
+      this.cameras.main.zoomTo(1, 540, 'Sine.easeInOut');
+      return;
+    }
+
+    const cam = this.cameras.main;
+    const targetScrollX = Phaser.Math.Clamp(node.x - GAME_WIDTH / 2, -64, 64);
+    const targetScrollY = Phaser.Math.Clamp(node.y - GAME_HEIGHT / 2, -64, 64);
+
+    cam.pan(GAME_WIDTH / 2 + targetScrollX, GAME_HEIGHT / 2 + targetScrollY, 560, 'Sine.easeInOut');
+    cam.zoomTo(1.12, 560, 'Sine.easeInOut');
+
+    this.time.delayedCall(620, () => {
+      audioSynth.playSpell('light');
+      this.openBonusNodePopup(node, true, () => {
+        const nextIdx = idx + 1;
+        if (nextIdx < queue.length) {
+          this.playBonusNodeRevealSequence(queue, nextIdx);
+        } else {
+          this.cameras.main.pan(GAME_WIDTH / 2, GAME_HEIGHT / 2, 540, 'Sine.easeInOut');
+          this.cameras.main.zoomTo(1, 540, 'Sine.easeInOut');
+        }
+      });
+    });
+  }
+
+  private openBonusNodePopup(
+    node: ChapterBonusNodeConfig,
+    fromReveal: boolean,
+    onAfterClose?: () => void
+  ): void {
+    if (this.previewOverlay) return;
+
+    // Anchor popup directly at the camera's world midpoint with inverse-zoom scaling
+    // so Phaser pointer hit-testing stays 100% accurate even when panned & zoomed!
+    const cam = this.cameras.main;
+    const invZoom = 1 / Math.max(0.5, cam.zoom);
+    const centerX = cam.midPoint.x;
+    const centerY = cam.midPoint.y;
+
+    const root = this.add.container(centerX, centerY).setDepth(140).setScale(invZoom);
+    this.previewOverlay = root;
+
+    const scrim = this.add
+      .rectangle(0, 0, GAME_WIDTH * 1.6, GAME_HEIGHT * 1.6, 0x050e18, 0.56)
+      .setInteractive({ useHandCursor: true });
+    root.add(scrim);
+
+    const cardW = 420;
+    const cardH = 264;
+    const card = this.add.container(0, 0).setScale(0.9).setAlpha(0);
+
+    const bg = this.add.graphics();
+    bg.fillStyle(THEME.woodDark, 0.98);
+    bg.fillRoundedRect(-cardW / 2, -cardH / 2, cardW, cardH, 20);
+    bg.lineStyle(3.2, THEME.goldBright, 1);
+    bg.strokeRoundedRect(-cardW / 2, -cardH / 2, cardW, cardH, 20);
+
+    const eyebrow = this.add
+      .text(0, -cardH / 2 + 34, fromReveal ? 'NEW BONUS ALCOVE UNLOCKED' : 'BONUS ACTIVITY', {
+        fontFamily: FONT_TITLE,
+        fontSize: '13.5px',
+        fontStyle: 'bold',
+        color: '#a8e6ff',
+      })
+      .setOrigin(0.5);
+
+    const title = this.add
+      .text(0, -cardH / 2 + 68, node.title, {
+        fontFamily: FONT_TITLE,
+        fontSize: '25px',
+        fontStyle: 'bold',
+        color: THEME.goldText,
+      })
+      .setOrigin(0.5);
+    applyGoldGradient(title, '#FFE082', '#D98A00', '#0B1F1A', 4);
+
+    const desc = this.add
+      .text(0, 2, node.subtitle, {
+        fontFamily: FONT_BODY,
+        fontSize: '19px',
+        color: THEME.parchment,
+        align: 'center',
+        wordWrap: { width: cardW - 56 },
+        lineSpacing: 5,
+      })
+      .setOrigin(0.5);
+
+    let closed = false;
+    const closeAndReturn = () => {
+      if (closed) return;
+      closed = true;
+      audioSynth.playSelect();
+      if (fromReveal) {
+        sharedRpgState.markBonusNodeSeen(node.id);
+      }
+      root.destroy(true);
+      this.time.delayedCall(20, () => {
+        if (this.previewOverlay === root) {
+          this.previewOverlay = undefined;
+        }
+      });
+      if (onAfterClose) {
+        onAfterClose();
+      } else if (fromReveal) {
+        this.cameras.main.pan(GAME_WIDTH / 2, GAME_HEIGHT / 2, 540, 'Sine.easeInOut');
+        this.cameras.main.zoomTo(1, 540, 'Sine.easeInOut');
+      }
+    };
+
+    const btnY = cardH / 2 - 42;
+    const btnGfx = this.add.graphics();
+    drawWildweaveButton(btnGfx, 0, btnY, 196, 48, 'primary', 14);
+    const btnTxt = this.add
+      .text(0, btnY, fromReveal ? 'Got It' : 'Close', {
+        fontFamily: FONT_TITLE,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: THEME.goldText,
+      })
+      .setOrigin(0.5);
+    applyGoldGradient(btnTxt, '#FFE082', '#D98A00', '#0B1F1A', 3);
+
+    const btnHit = this.add
+      .rectangle(0, btnY, 196, 48, 0xffffff, 0)
+      .setInteractive({ useHandCursor: true });
+    btnHit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      pointer.event?.stopPropagation();
+      closeAndReturn();
+    });
+
+    // Tapping outside the card on the scrim also dismisses smoothly
+    scrim.on('pointerdown', closeAndReturn);
+
+    card.add([bg, eyebrow, title, desc, btnGfx, btnTxt, btnHit]);
+    root.add(card);
+
+    this.tweens.add({
+      targets: card,
+      scale: 1,
+      alpha: 1,
+      duration: 240,
+      ease: 'Back.easeOut',
+    });
   }
 
   private createChapterPortal(
@@ -1004,17 +1282,13 @@ export class WorldMapScene extends Phaser.Scene {
         ? `${enc.portraitKey}-free`
         : enc.portraitKey;
 
-      // Subtle glowing halo behind guardian portrait
-      const spiritTint =
-        enc.id === 'canopy-ember-wisp'
-          ? 0xff6238
-          : enc.id === 'tangled-briar-golem'
-            ? 0xa44aff
-            : 0x26d99a;
+      // Subtle glowing halo behind guardian portrait (data-driven from primaryElement)
+      const primaryEl: ElementType = enc.primaryElement ?? 'water';
+      const primaryMeta = ELEMENT_META[primaryEl];
       const halo = this.add
         .image(0, -56, 'fx-orb')
         .setScale(3.1)
-        .setTint(spiritTint)
+        .setTint(primaryMeta.glowNum)
         .setAlpha(0.32)
         .setBlendMode(Phaser.BlendModes.ADD);
 
@@ -1034,16 +1308,15 @@ export class WorldMapScene extends Phaser.Scene {
         .setOrigin(0.5);
       applyGoldGradient(encName, '#FFE082', '#D98A00', '#0B1F1A', 4);
 
-      // Elemental type badge
-      const primaryEl: ElementType =
-        enc.id === 'canopy-ember-wisp'
-          ? 'fire'
-          : enc.id === 'tangled-briar-golem'
-            ? 'earth'
-            : 'water';
-      const primaryMeta = ELEMENT_META[primaryEl];
+      // Elemental type badge (data-driven from primaryElement)
       const typeLabel =
-        enc.id === 'tangled-briar-golem' ? 'Earth / Spirit' : primaryMeta.label;
+        enc.objectives.length > 1
+          ? enc.objectives
+              .filter((o) => o.element !== 'glare' && o.element !== 'lantern')
+              .map((o) => ELEMENT_META[o.element as ElementType].label)
+              .slice(0, 2)
+              .join(' / ') || primaryMeta.label
+          : primaryMeta.label;
       const typeW = 166;
       const typeG = this.add.graphics();
       typeG.fillStyle(primaryMeta.darkNum, 0.94);

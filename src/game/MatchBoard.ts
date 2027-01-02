@@ -38,12 +38,28 @@ export class MatchBoard {
   public readonly cols: number;
   private grid: (TileData | null)[][];
   private nextTileId = 1;
+  /** Elements excluded from natural initial spawns & gravity refills (e.g. Ch. 3 `icedObjectiveElement`). */
+  private excludedElements = new Set<ElementType>();
 
   constructor(rows = 7, cols = 7) {
     this.rows = rows;
     this.cols = cols;
     this.grid = [];
     this.generateInitialBoard();
+  }
+
+  /**
+   * Configures elements excluded from natural initial board generation and refills.
+   * For Chapter 3 Frost-Lock stages, pass `[enc.icedObjectiveElement]` so it only appears under ice!
+   */
+  public setExcludedElements(elements: ElementType[]): void {
+    this.excludedElements = new Set(elements);
+  }
+
+  private getSpawnPool(): readonly ElementType[] {
+    if (this.excludedElements.size === 0) return ELEMENTS;
+    const filtered = ELEMENTS.filter((el) => !this.excludedElements.has(el));
+    return filtered.length > 0 ? filtered : ELEMENTS;
   }
 
   /**
@@ -91,8 +107,10 @@ export class MatchBoard {
             forbidden.add(this.grid[r - 1][c - 1]!.element);
           }
 
-          const candidates = ELEMENTS.filter((el) => !forbidden.has(el));
-          const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+          const pool = this.getSpawnPool();
+          const candidates = pool.filter((el) => !forbidden.has(el));
+          const fallbackPool = candidates.length > 0 ? candidates : pool;
+          const chosen = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
           this.grid[r][c] = this.createTile(r, c, chosen);
         }
       }
@@ -258,15 +276,18 @@ export class MatchBoard {
 
   /**
    * Freezes `count` eligible tiles into opaque Frost-Locked ice blocks.
-   * Weights each frozen tile's hidden underlying element ~72% toward `objectiveElements`
-   * so cracking ice feels rewarding and regularly unveils needed elements.
+   * When an exclusive `icedObjectiveElement` is passed (a single ElementType),
+   * 100% of newly frozen tiles hide that exact element underneath so cracking ice
+   * ALWAYS reveals the stage's iced objective element.
    */
   public frostRandomTiles(
     count: number,
-    objectiveElements: ElementType[] = [],
-    excludePositions: GridPos[] = []
+    icedElementOrList: ElementType | ElementType[] = [],
+    excludePositions: GridPos[] = [],
+    allowedRows?: number[]
   ): TileData[] {
     const excluded = new Set(excludePositions.map((p) => `${p.row},${p.col}`));
+    const rowFilter = allowedRows ? new Set(allowedRows) : null;
     const candidates = this.getAllTiles().filter(
       (t) =>
         !t.isFrostLocked &&
@@ -274,15 +295,22 @@ export class MatchBoard {
         !t.isBriarEntangled &&
         !t.isBlinded &&
         !t.special &&
-        !excluded.has(`${t.row},${t.col}`)
+        !excluded.has(`${t.row},${t.col}`) &&
+        (!rowFilter || rowFilter.has(t.row))
     );
+
+    const guaranteedEl =
+      typeof icedElementOrList === 'string' ? icedElementOrList : undefined;
+    const weightedList = Array.isArray(icedElementOrList) ? icedElementOrList : [];
 
     const frozen: TileData[] = [];
     for (let i = 0; i < count && candidates.length > 0; i++) {
       const idx = Math.floor(Math.random() * candidates.length);
       const tile = candidates.splice(idx, 1)[0];
-      if (objectiveElements.length > 0 && Math.random() < 0.72) {
-        tile.element = objectiveElements[Math.floor(Math.random() * objectiveElements.length)];
+      if (guaranteedEl) {
+        tile.element = guaranteedEl;
+      } else if (weightedList.length > 0 && Math.random() < 0.72) {
+        tile.element = weightedList[Math.floor(Math.random() * weightedList.length)];
       }
       tile.isFrostLocked = true;
       frozen.push(tile);
@@ -898,8 +926,9 @@ export class MatchBoard {
         if (!this.grid[r][c]) emptyRows.push(r);
       }
       const missingCount = emptyRows.length;
+      const pool = this.getSpawnPool();
       emptyRows.forEach((r, idx) => {
-        const randomElement = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)];
+        const randomElement = pool[Math.floor(Math.random() * pool.length)];
         const newTile = this.createTile(r, c, randomElement);
         this.grid[r][c] = newTile;
         spawned.push({ tile: newTile, row: r, col: c, spawnIndex: Math.min(idx, missingCount) });

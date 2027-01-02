@@ -780,13 +780,20 @@ export class SanctuaryScene extends Phaser.Scene {
       if (activeTab === 'bestiary') {
         const ch1 = BESTIARY_CATALOG.filter((e) => e.chapter === 1);
         const ch2 = BESTIARY_CATALOG.filter((e) => e.chapter === 2);
+        const ch3 = BESTIARY_CATALOG.filter((e) => e.chapter === 3);
 
-        const renderBestiaryEntries = (list: typeof ch1, includeRefracted: boolean) => {
-          if (includeRefracted) {
+        const renderBestiaryEntries = (
+          list: typeof ch1,
+          passiveMode: 'none' | 'refracted' | 'rime'
+        ) => {
+          if (passiveMode === 'refracted' || passiveMode === 'rime') {
+            const isRime = passiveMode === 'rime';
             const passiveText = addWrappedText(
               -rw / 2 + 16,
               y + 34,
-              '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
+              isRime
+                ? '20% chance when damaged to chill 2 random tiles into opaque Frost-Lock ice. (+2.5% chance after each attack, up to 30% max.)'
+                : '10% chance when damaged to reflect that damage back as an erratic beam of light. (+2.5% per attack, max 20%.)',
               {
                 fontFamily: FONT_BODY,
                 fontSize: '17.5px',
@@ -797,19 +804,24 @@ export class SanctuaryScene extends Phaser.Scene {
             );
             const bH = passiveText.height + 46;
             const bG = this.add.graphics();
-            bG.fillStyle(0x2d1e0c, 0.96);
+            bG.fillStyle(isRime ? 0x0b1f2b : 0x2d1e0c, 0.96);
             bG.fillRoundedRect(-rw / 2, y, rw, bH, 14);
-            bG.lineStyle(2.2, THEME.goldBright, 0.95);
+            bG.lineStyle(2.2, isRime ? 0xa8e6ff : THEME.goldBright, 0.95);
             bG.strokeRoundedRect(-rw / 2, y, rw, bH, 14);
             scrollContent.add(bG);
             scrollContent.moveTo(passiveText, scrollContent.length - 1);
 
-            addWrappedText(-rw / 2 + 16, y + 10, 'PASSIVE · REFRACTED GLARE', {
-              fontFamily: FONT_TITLE,
-              fontSize: '15px',
-              fontStyle: 'bold',
-              color: THEME.goldText,
-            });
+            addWrappedText(
+              -rw / 2 + 16,
+              y + 10,
+              isRime ? 'PASSIVE · RIME SHEEN' : 'PASSIVE · REFRACTED GLARE',
+              {
+                fontFamily: FONT_TITLE,
+                fontSize: '15px',
+                fontStyle: 'bold',
+                color: isRime ? '#a8e6ff' : THEME.goldText,
+              }
+            );
             y += bH + 12;
           }
 
@@ -887,10 +899,13 @@ export class SanctuaryScene extends Phaser.Scene {
         };
 
         drawSubHeader('ch1', 'Ch. 1 — Twilight Woods', `${ch1.length}`);
-        if (expandedSub === 'ch1') renderBestiaryEntries(ch1, false);
+        if (expandedSub === 'ch1') renderBestiaryEntries(ch1, 'none');
 
         drawSubHeader('ch2', 'Ch. 2 — Sunlit Canopy', `${ch2.length}`);
-        if (expandedSub === 'ch2') renderBestiaryEntries(ch2, true);
+        if (expandedSub === 'ch2') renderBestiaryEntries(ch2, 'refracted');
+
+        drawSubHeader('ch3', 'Ch. 3 — Frostbound Peaks', `${ch3.length}`);
+        if (expandedSub === 'ch3') renderBestiaryEntries(ch3, 'rime');
       }
 
       // -----------------------------------------------------------------------

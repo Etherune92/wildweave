@@ -574,7 +574,7 @@ export class SettingsModal {
     this.godModeCard?.destroy(true);
 
     const w = 420;
-    const h = 398;
+    const h = 540;
     const modal = scene.add.container(GAME_WIDTH / 2, GAME_HEIGHT / 2).setScale(0.9).setAlpha(0);
     this.godModeCard = modal;
 
@@ -606,7 +606,7 @@ export class SettingsModal {
     divTop.lineBetween(-w / 2 + 28, -h / 2 + 68, w / 2 - 28, -h / 2 + 68);
 
     // Enable / Disable God Mode toggle row
-    const toggleY = -78;
+    const toggleY = -144;
     const enableLabel = scene.add
       .text(-w / 2 + 30, toggleY - 8, 'Enable God Mode', {
         fontFamily: FONT_SUBTITLE,
@@ -655,13 +655,13 @@ export class SettingsModal {
 
     const divMid = scene.add.graphics();
     divMid.lineStyle(1, THEME.goldDark, 0.55);
-    divMid.lineBetween(-w / 2 + 28, -28, w / 2 - 28, -28);
+    divMid.lineBetween(-w / 2 + 28, -94, w / 2 - 28, -94);
 
     // All Heroes Level Slider (Lv. 1 -> Lv. 20)
     const minLvl = 1;
     const maxLvl = 20;
-    const sliderLabelY = 2;
-    const sliderTrackY = 44;
+    const sliderLabelY = -62;
+    const sliderTrackY = -20;
     const trackX = -w / 2 + 34;
     const trackW = w - 68;
     const trackH = 12;
@@ -689,7 +689,7 @@ export class SettingsModal {
 
     const sliderGfx = scene.add.graphics();
     const unlockInfo = scene.add
-      .text(0, 96, this.getLevelUnlockSummary(sharedRpgState.hero.level), {
+      .text(0, 28, this.getLevelUnlockSummary(sharedRpgState.hero.level), {
         fontFamily: FONT_BODY,
         fontSize: '15.5px',
         fontStyle: 'bold',
@@ -788,13 +788,136 @@ export class SettingsModal {
         dragging = false;
         audioSynth.playSelect();
       }
+      if (draggingCh) {
+        draggingCh = false;
+        audioSynth.playSelect();
+      }
     };
     scene.input.on('pointermove', onMove);
     scene.input.on('pointerup', onUp);
     scene.input.on('pointerupoutside', onUp);
 
+    // Chapters Completed Slider (0 = Fresh -> 3 = All Chapters Unlocked)
+    const divCh = scene.add.graphics();
+    divCh.lineStyle(1, THEME.goldDark, 0.55);
+    divCh.lineBetween(-w / 2 + 28, 62, w / 2 - 28, 62);
+
+    const chMax = 3;
+    const chLabelY = 88;
+    const chTrackY = 128;
+    const chLabel = scene.add
+      .text(-w / 2 + 30, chLabelY, 'Chapters Completed', {
+        fontFamily: FONT_SUBTITLE,
+        fontSize: '21px',
+        fontStyle: 'bold',
+        color: THEME.parchment,
+      })
+      .setOrigin(0, 0.5);
+
+    const chDescFor = (val: number): string => {
+      if (val <= 0) return 'Fresh start (Ch. 1 · 1-1)';
+      if (val === 1) return 'Ch. 1 done · Ch. 2 ready';
+      if (val === 2) return 'Ch. 2 done · Ch. 3 ready';
+      return 'All chapters unlocked';
+    };
+
+    let lastChVal = sharedRpgState.getGodModeChapterSliderValue();
+    const chBadge = scene.add
+      .text(w / 2 - 30, chLabelY, `${lastChVal} / ${chMax}`, {
+        fontFamily: FONT_TITLE,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#ffe082',
+      })
+      .setOrigin(1, 0.5);
+
+    const chSub = scene.add
+      .text(0, chTrackY + 42, chDescFor(lastChVal), {
+        fontFamily: FONT_BODY,
+        fontSize: '16px',
+        color: '#a8e6ff',
+        align: 'center',
+      })
+      .setOrigin(0.5);
+
+    const chSliderGfx = scene.add.graphics();
+    const chTickLabels: Phaser.GameObjects.Text[] = [];
+    for (let i = 0; i <= chMax; i++) {
+      const tx = trackX + trackW * (i / chMax);
+      const tLbl = scene.add
+        .text(tx, chTrackY + 20, i === 0 ? '0' : `Ch.${i}`, {
+          fontFamily: FONT_TITLE,
+          fontSize: '11.5px',
+          fontStyle: 'bold',
+          color: THEME.parchmentMuted,
+        })
+        .setOrigin(0.5);
+      chTickLabels.push(tLbl);
+    }
+
+    const drawChSlider = (val: number) => {
+      const clamped = Math.max(0, Math.min(chMax, val));
+      const ratio = clamped / chMax;
+      chSliderGfx.clear();
+      chSliderGfx.fillStyle(0x160f0b, 0.96);
+      chSliderGfx.fillRoundedRect(trackX, chTrackY - trackH / 2, trackW, trackH, 6);
+      chSliderGfx.lineStyle(1.6, THEME.goldDark, 0.95);
+      chSliderGfx.strokeRoundedRect(trackX, chTrackY - trackH / 2, trackW, trackH, 6);
+      const fillW = Math.round(trackW * ratio);
+      if (fillW > 2) {
+        chSliderGfx.fillStyle(0x1e7ab8, 1);
+        chSliderGfx.fillRoundedRect(trackX, chTrackY - trackH / 2, fillW, trackH, 6);
+      }
+      for (let i = 0; i <= chMax; i++) {
+        const mx = trackX + trackW * (i / chMax);
+        chSliderGfx.fillStyle(clamped >= i ? THEME.goldBright : 0x56615d, 0.95);
+        chSliderGfx.fillCircle(mx, chTrackY, 2.8);
+      }
+      const kx = trackX + trackW * ratio;
+      chSliderGfx.fillStyle(0x160d07, 1);
+      chSliderGfx.fillCircle(kx, chTrackY, 12);
+      chSliderGfx.fillStyle(THEME.goldBright, 1);
+      chSliderGfx.fillCircle(kx, chTrackY, 9.5);
+      chSliderGfx.fillStyle(0xfff4c9, 0.92);
+      chSliderGfx.fillCircle(kx - 1.8, chTrackY - 1.8, 3);
+
+      chBadge.setText(`${clamped} / ${chMax}`);
+      chSub.setText(chDescFor(clamped));
+    };
+    drawChSlider(lastChVal);
+
+    const chSliderHit = scene.add
+      .zone(0, chTrackY, trackW + 30, 38)
+      .setInteractive({ useHandCursor: true });
+
+    let draggingCh = false;
+    const applyChPointer = (pointer: Phaser.Input.Pointer) => {
+      const localX = pointer.x - modal.x;
+      const ratio = Phaser.Math.Clamp((localX - trackX) / trackW, 0, 1);
+      const targetVal = Math.round(ratio * chMax);
+      if (targetVal !== lastChVal) {
+        lastChVal = targetVal;
+        sharedRpgState.setCompletedChaptersUpTo(targetVal);
+        this.godModeChanged = true;
+        drawChSlider(targetVal);
+        this.refreshToggles(settingsCardW);
+      }
+    };
+
+    chSliderHit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      audioSynth.unlock();
+      draggingCh = true;
+      applyChPointer(pointer);
+    });
+    const onMoveCh = (pointer: Phaser.Input.Pointer) => {
+      if (!draggingCh || !pointer.isDown || !this.root.active || !modal.active) return;
+      applyChPointer(pointer);
+    };
+    scene.input.on('pointermove', onMoveCh);
+
     const cleanupListeners = () => {
       scene.input.off('pointermove', onMove);
+      scene.input.off('pointermove', onMoveCh);
       scene.input.off('pointerup', onUp);
       scene.input.off('pointerupoutside', onUp);
     };
@@ -843,6 +966,13 @@ export class SettingsModal {
       ...milestoneLabels,
       unlockInfo,
       sliderHit,
+      divCh,
+      chLabel,
+      chBadge,
+      chSliderGfx,
+      ...chTickLabels,
+      chSub,
+      chSliderHit,
       backBtn,
     ]);
     this.root.add(modal);

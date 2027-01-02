@@ -1,5 +1,6 @@
 import {
   BestiaryEntryConfig,
+  ChapterBonusNodeConfig,
   ChapterConfig,
   ChapterStageConfig,
   ELEMENTS,
@@ -43,6 +44,8 @@ export interface SavedState {
   coins?: number;
   bag?: Partial<Record<ResourceId, number>>;
   consumablesEquipped?: string[];
+  seenPreBossDialogueIds?: string[];
+  seenBonusNodeIds?: string[];
   settings: {
     skipIntro: boolean;
     godModeUnlocked?: boolean;
@@ -356,6 +359,150 @@ export const BESTIARY_CATALOG: readonly BestiaryEntryConfig[] = [
     description:
       "The Roc's solar crest flares blindingly white-gold, showering the board in harsh wavy sun-glare that freezes objective progress until broken.",
     accentColor: 0xffe082,
+  },
+  // Chapter 3 — The Frostbound Peaks (all carry Rime Sheen: 20% -> +2.5% -> 30% max · 2 Frost-Lock tiles)
+  {
+    id: 'rime-shell-beetle',
+    chapter: 3,
+    name: 'Rime-Shell Beetle',
+    stages: 'Ch. 3 (3-1)',
+    portraitKey: 'guardian-rime-beetle',
+    cadence: 'Every 4 moves',
+    attackName: 'Ice Shell',
+    damage: '10',
+    boardEffect: 'Freezes 2 random tiles (Earth) · Rime Sheen (20% → +2.5% → 30% max)',
+    description:
+      'A heavy scuttle and snap of frosted mandibles encases random tiles in thick, opaque rime ice with a resonant crystalline chime.',
+    accentColor: 0x9ce8ff,
+  },
+  {
+    id: 'glacier-wisp',
+    chapter: 3,
+    name: 'Glacier Wisp',
+    stages: 'Ch. 3 (3-2)',
+    portraitKey: 'guardian-glacier-wisp',
+    cadence: 'Every 4 moves',
+    attackName: 'Frostbite Pulse',
+    damage: '11',
+    boardEffect: 'Enemy Ward (2 orbs) + freezes 1 tile (Water) · Rime Sheen',
+    description:
+      'The wisp pulses with pale-cyan luminescence, raising a chill frost ward while glazing a tile in solid ice.',
+    accentColor: 0x6cb8ff,
+  },
+  {
+    id: 'hoarfrost-lynx',
+    chapter: 3,
+    name: 'Hoarfrost Lynx',
+    stages: 'Ch. 3 (3-3 & 3-8)',
+    portraitKey: 'guardian-hoarfrost-lynx',
+    cadence: 'Every 4 moves',
+    attackName: 'Chill Pounce',
+    damage: '11–12',
+    boardEffect: 'Siphons 2 mana + freezes 1 tile · Rime Sheen',
+    description:
+      'A swift, silent frost leap that drains loose magical currents and chills a needed tile beneath solid frost.',
+    accentColor: 0xc785ff,
+  },
+  {
+    id: 'snowdrift-owl',
+    chapter: 3,
+    name: 'Snowdrift Owl',
+    stages: 'Ch. 3 (3-5 & 3-9)',
+    portraitKey: 'guardian-snowdrift-owl',
+    cadence: 'Every 4 moves',
+    attackName: 'Gale Sweep',
+    damage: '11–13',
+    boardEffect: 'Freezes 2 lower-row tiles (blocks Lanterns) · Rime Sheen',
+    description:
+      'A broad flap of snow-dusted wings blows a chilling draft across the lower board matrix, blocking Lantern paths under ice.',
+    accentColor: 0xa8e6ff,
+  },
+  {
+    id: 'crystal-horn-goat',
+    chapter: 3,
+    name: 'Crystal-Horn Goat',
+    stages: 'Ch. 3 (3-6)',
+    portraitKey: 'guardian-crystal-goat',
+    cadence: 'Every 4 moves',
+    attackName: 'Shard Butt',
+    damage: '12',
+    boardEffect: 'Spits 2 Water orbs back + freezes 1 tile · Rime Sheen',
+    description:
+      'The goat lowers gleaming glacial horns and bucks hard, rattling completed water currents back onto the board grid.',
+    accentColor: 0x6cb8ff,
+  },
+  {
+    id: 'boreal-stag',
+    chapter: 3,
+    name: 'Boreal Stag',
+    stages: 'Ch. 3 (3-7)',
+    portraitKey: 'guardian-boreal-stag',
+    cadence: 'Every 4 moves',
+    attackName: 'Rime Antlers',
+    damage: '12',
+    boardEffect: 'Freezes 2 tiles (Light) + drains 2 mana · Rime Sheen',
+    description:
+      'A pale-blue crescent sweep of hoarfrost erupts from its frozen antlers, chilling radiant light tiles and dimming player reserves.',
+    accentColor: 0x9cf0ff,
+  },
+  {
+    id: 'permafrost-mammoth-p1',
+    chapter: 3,
+    name: 'Permafrost Mammoth (Phase 1)',
+    stages: 'Ch. 3 (3-10 Boss)',
+    portraitKey: 'boss-permafrost-mammoth',
+    cadence: 'Every 4 moves',
+    attackName: 'Glacial Stomp',
+    damage: '14',
+    boardEffect: 'Freezes 2 Fire + small Frost Ward · Rime Sheen',
+    description:
+      'Massive tusked stomp sends a deep shivering shockwave across the board, locking fire embers beneath glacial ice.',
+    accentColor: 0x9ce8ff,
+  },
+  {
+    id: 'permafrost-mammoth-p2',
+    chapter: 3,
+    name: 'Permafrost Mammoth (Phase 2)',
+    stages: 'Ch. 3 (3-10 Boss)',
+    portraitKey: 'boss-permafrost-mammoth',
+    cadence: 'Every 4 moves',
+    attackName: 'Eternal Whiteout',
+    damage: '14',
+    boardEffect: 'Blizzard intro, freezes middle band (Fire), drops 2 Lanterns · Rime Sheen',
+    description:
+      'The mammoth rears back amid a blinding howling blizzard, encasing the center board in ice while suspended lanterns plummet from above.',
+    accentColor: 0xffe082,
+  },
+] as const;
+
+/** Fixed alcove bonus side-nodes revealed dynamically along the Chapter 3 World Map. */
+export const CHAPTER_3_BONUS_NODES: readonly ChapterBonusNodeConfig[] = [
+  {
+    id: 'ch3-glacier-fishing',
+    title: 'Glacier Hole Casting',
+    kind: 'minigame',
+    subtitle: 'A serene ice-fishing alcove along the creek. Cast for rare Frostfin catches!',
+    unlockAfterStageId: '3-4',
+    x: 108,
+    y: 590,
+  },
+  {
+    id: 'ch3-sera-cart',
+    title: "Sera's Hearth-Cart",
+    kind: 'shop',
+    subtitle: 'Warm trinkets, lanterns, and regional alpine supplies stocked by Sera.',
+    unlockAfterStageId: '3-5',
+    x: 428,
+    y: 468,
+  },
+  {
+    id: 'ch3-lost-lantern',
+    title: 'Lost Lantern',
+    kind: 'quest',
+    subtitle: 'Side-Quest: Rescue a shivering Dew Spirit stranded on a high frost shelf.',
+    unlockAfterStageId: '3-7',
+    x: 112,
+    y: 326,
   },
 ] as const;
 
@@ -780,6 +927,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Keeper of the Dewdrop Glade',
           portraitKey: 'spirit-mossy-dew',
           portraitAsset: 'assets/mossy-dew-spirit.png',
+          primaryElement: 'water',
+          attackName: 'Dew Splash',
+          attackDesc: 'Soft glassy droplets ripple outward.',
+          attackEffect: 'none',
           attackInterval: 3,
           attackDamage: 10,
           xpReward: 50,
@@ -798,6 +949,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Lantern of the Twilight Boughs',
           portraitKey: 'spirit-canopy-ember',
           portraitAsset: 'assets/canopy-ember-wisp.png',
+          primaryElement: 'fire',
+          attackName: 'Ember Flicker',
+          attackDesc: 'Quick amber sparks curl off the wisp.',
+          attackEffect: 'none',
           attackInterval: 3,
           attackDamage: 12,
           xpReward: 75,
@@ -819,6 +974,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Guardian of the Silver Brook',
           portraitKey: 'spirit-mossy-dew',
           portraitAsset: 'assets/mossy-dew-spirit.png',
+          primaryElement: 'water',
+          attackName: 'Dew Splash',
+          attackDesc: 'Soft glassy droplets ripple outward.',
+          attackEffect: 'none',
           flipX: true,
           scale: 1.05,
           tint: 0xd0fff0,
@@ -876,6 +1035,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Spark of the High Branches',
           portraitKey: 'spirit-canopy-ember',
           portraitAsset: 'assets/canopy-ember-wisp.png',
+          primaryElement: 'fire',
+          attackName: 'Ember Flicker',
+          attackDesc: 'Quick amber sparks curl off the wisp.',
+          attackEffect: 'none',
           flipX: true,
           scale: 1.06,
           tint: 0xffd1b3,
@@ -900,6 +1063,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Echo of the Dew Hollow',
           portraitKey: 'spirit-mossy-dew',
           portraitAsset: 'assets/mossy-dew-spirit.png',
+          primaryElement: 'water',
+          attackName: 'Dew Splash',
+          attackDesc: 'Soft glassy droplets ripple outward.',
+          attackEffect: 'none',
           flipX: false,
           scale: 1.12,
           tint: 0xb8c8ff,
@@ -924,6 +1091,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Warden of the Ember Clearing',
           portraitKey: 'spirit-canopy-ember',
           portraitAsset: 'assets/canopy-ember-wisp.png',
+          primaryElement: 'fire',
+          attackName: 'Ember Flicker',
+          attackDesc: 'Quick amber sparks curl off the wisp.',
+          attackEffect: 'none',
           flipX: true,
           scale: 1.12,
           tint: 0xffa8c2,
@@ -949,6 +1120,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
           subtitle: 'Chapter 1 Boss · Ancient Guardian of Deep Roots',
           portraitKey: 'spirit-tangled-briar',
           portraitAsset: 'assets/tangled-briar-golem.png',
+          primaryElement: 'earth',
+          attackName: 'Briar Rune',
+          attackDesc: 'Slams thorny runes down.',
+          attackEffect: 'none',
           attackInterval: 2,
           attackDamage: 12,
           xpReward: 150,
@@ -1270,6 +1445,406 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       },
     ],
   },
+  {
+    chapterNumber: 3,
+    name: 'The Frostbound Peaks',
+    subtitle: 'The Silent Hearth',
+    stages: [
+      {
+        id: '3-1',
+        chapterNumber: 3,
+        stageNumber: 1,
+        title: 'Snowdrift Trail',
+        type: 'combat',
+        encounter: {
+          id: 'rime-shell-beetle',
+          name: 'Rime-Shell Beetle',
+          subtitle: 'Frost-Cased Sentinel of the Pass',
+          portraitKey: 'guardian-rime-beetle',
+          portraitAsset: 'assets/guardian-rime-beetle.png',
+          primaryElement: 'earth',
+          icedObjectiveElement: 'earth',
+          attackInterval: 4,
+          attackDamage: 10,
+          attackName: 'Ice Shell',
+          attackDesc: 'Freezes 2 random tiles into opaque Frost-Lock (Earth).',
+          attackEffect: 'frost-2',
+          startingFrostTiles: 6,
+          xpReward: 210,
+          objectives: [{ element: 'earth', target: 6 }],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+        openingDialogue: [
+          {
+            speaker: 'The Weaver',
+            portraitKey: 'hero-weaver',
+            text: 'This cold feels unnatural... The Earth threads here are frozen solid inside opaque ice.',
+            accentColor: 0x9ce8ff,
+          },
+          {
+            speaker: 'Rime-Shell Beetle',
+            portraitKey: 'guardian-rime-beetle',
+            text: '*Clack-shiver!* Keep back! Match beside the frost to crack my shell!',
+            accentColor: 0x0fc26c,
+          },
+        ],
+      },
+      {
+        id: '3-2',
+        chapterNumber: 3,
+        stageNumber: 2,
+        title: 'Frozen Creek Crossing',
+        type: 'combat',
+        encounter: {
+          id: 'glacier-wisp',
+          name: 'Glacier Wisp',
+          subtitle: 'Pale Lantern of the Ice Creek',
+          portraitKey: 'guardian-glacier-wisp',
+          portraitAsset: 'assets/guardian-glacier-wisp.png',
+          primaryElement: 'water',
+          icedObjectiveElement: 'water',
+          attackInterval: 4,
+          attackDamage: 11,
+          attackName: 'Frostbite Pulse',
+          attackDesc: 'Raises a 2-orb Frost Ward and freezes 1 tile (Water).',
+          attackEffect: 'frost-1-ward-2',
+          startingFrostTiles: 7,
+          xpReward: 230,
+          objectives: [
+            { element: 'water', target: 8 },
+            { element: 'spirit', target: 10 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-3',
+        chapterNumber: 3,
+        stageNumber: 3,
+        title: 'Pine-Rime Outpost',
+        type: 'combat',
+        encounter: {
+          id: 'hoarfrost-lynx',
+          name: 'Hoarfrost Lynx',
+          subtitle: 'Silent Prowler of the Ridge',
+          portraitKey: 'guardian-hoarfrost-lynx',
+          portraitAsset: 'assets/guardian-hoarfrost-lynx.png',
+          primaryElement: 'fire',
+          icedObjectiveElement: 'fire',
+          attackInterval: 4,
+          attackDamage: 11,
+          attackName: 'Chill Pounce',
+          attackDesc: 'Siphons 2 mana from your highest pool and freezes 1 tile (Fire).',
+          attackEffect: 'frost-1-siphon-2',
+          startingFrostTiles: 7,
+          xpReward: 245,
+          objectives: [
+            { element: 'fire', target: 8 },
+            { element: 'earth', target: 10 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-4',
+        chapterNumber: 3,
+        stageNumber: 4,
+        title: 'The Silent Hearth',
+        type: 'narrative',
+        narrativeDialogue: [
+          {
+            speaker: 'Sera, the Hearth-Mason',
+            portraitKey: 'char-sera-avatar',
+            text: "Come warm your hands, Weaver! My forge is barely holding back the gale since the anchor threads snapped.",
+            accentColor: 0xf5a607,
+          },
+          {
+            speaker: 'Kaelen, the Frost-Watcher',
+            portraitKey: 'char-kaelen-avatar',
+            text: "They didn't snap. Look closely—black-violet Void silk knotted through the frayed ends. Someone cut them on purpose.",
+            accentColor: 0x6cb8ff,
+          },
+          {
+            speaker: 'Sera, the Hearth-Mason',
+            portraitKey: 'char-sera-avatar',
+            text: "Take these mountain lanterns for the high pass. Steer them safely to the bottom row and they'll thaw the summit ridge!",
+            accentColor: 0xffe082,
+          },
+          {
+            speaker: 'The Weaver',
+            portraitKey: 'hero-weaver',
+            text: "I'll keep the lanterns lit and calm the ridge. Thank you both.",
+            accentColor: 0x0fc26c,
+          },
+        ],
+      },
+      {
+        id: '3-5',
+        chapterNumber: 3,
+        stageNumber: 5,
+        title: 'Lantern-Lit Pass',
+        type: 'combat',
+        encounter: {
+          id: 'snowdrift-owl',
+          name: 'Snowdrift Owl',
+          subtitle: 'Watchful Wing of the Drift',
+          portraitKey: 'guardian-snowdrift-owl',
+          portraitAsset: 'assets/guardian-snowdrift-owl.png',
+          primaryElement: 'fire',
+          icedObjectiveElement: 'fire',
+          attackInterval: 4,
+          attackDamage: 11,
+          attackName: 'Gale Sweep',
+          attackDesc: 'Freezes 2 lower-row tiles (Fire), blocking Lanterns.',
+          attackEffect: 'frost-2-lower',
+          startingFrostTiles: 6,
+          startingLanterns: 2,
+          xpReward: 260,
+          objectives: [
+            { element: 'lantern', target: 2 },
+            { element: 'fire', target: 6 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-6',
+        chapterNumber: 3,
+        stageNumber: 6,
+        title: 'Echoing Ravine',
+        type: 'combat',
+        encounter: {
+          id: 'crystal-horn-goat',
+          name: 'Crystal-Horn Goat',
+          subtitle: 'Keeper of the Glacier Ledge',
+          portraitKey: 'guardian-crystal-goat',
+          portraitAsset: 'assets/guardian-crystal-goat.png',
+          primaryElement: 'water',
+          icedObjectiveElement: 'water',
+          attackInterval: 4,
+          attackDamage: 12,
+          attackName: 'Shard Butt',
+          attackDesc: 'Spits 2 Water orbs back and freezes 1 tile (Water).',
+          attackEffect: 'spit-2-frost-1',
+          startingFrostTiles: 7,
+          startingLanterns: 3,
+          xpReward: 275,
+          objectives: [
+            { element: 'lantern', target: 3 },
+            { element: 'water', target: 8 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-7',
+        chapterNumber: 3,
+        stageNumber: 7,
+        title: 'Whiteout Ascent',
+        type: 'combat',
+        encounter: {
+          id: 'boreal-stag',
+          name: 'Boreal Stag',
+          subtitle: 'Crowned Spirit of the Northern Light',
+          portraitKey: 'guardian-boreal-stag',
+          portraitAsset: 'assets/guardian-boreal-stag.png',
+          primaryElement: 'light',
+          icedObjectiveElement: 'light',
+          attackInterval: 4,
+          attackDamage: 12,
+          attackName: 'Rime Antlers',
+          attackDesc: 'Freezes 2 tiles (Light) and drains 2 mana.',
+          attackEffect: 'frost-2-siphon-2',
+          startingFrostTiles: 8,
+          startingLanterns: 3,
+          xpReward: 290,
+          objectives: [
+            { element: 'lantern', target: 3 },
+            { element: 'light', target: 9 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-8',
+        chapterNumber: 3,
+        stageNumber: 8,
+        title: 'Frost-Veil Ridge',
+        type: 'combat',
+        encounter: {
+          id: 'hoarfrost-lynx',
+          name: 'Hoarfrost Lynx',
+          subtitle: 'Deep-Peak Alpha Variant',
+          portraitKey: 'guardian-hoarfrost-lynx',
+          portraitAsset: 'assets/guardian-hoarfrost-lynx.png',
+          flipX: true,
+          scale: 1.06,
+          tint: 0xbfd4ff,
+          primaryElement: 'earth',
+          icedObjectiveElement: 'earth',
+          attackInterval: 4,
+          attackDamage: 12,
+          attackName: 'Chill Pounce',
+          attackDesc: 'Siphons 2 mana and freezes 1 tile (Earth).',
+          attackEffect: 'frost-1-siphon-2',
+          startingFrostTiles: 7,
+          startingLanterns: 3,
+          xpReward: 305,
+          objectives: [
+            { element: 'lantern', target: 3 },
+            { element: 'earth', target: 8 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-9',
+        chapterNumber: 3,
+        stageNumber: 9,
+        title: 'Aurora Hollow',
+        type: 'combat',
+        encounter: {
+          id: 'snowdrift-owl',
+          name: 'Snowdrift Owl',
+          subtitle: 'Aurora-Touched Variant',
+          portraitKey: 'guardian-snowdrift-owl',
+          portraitAsset: 'assets/guardian-snowdrift-owl.png',
+          flipX: true,
+          scale: 1.06,
+          tint: 0xd9c2ff,
+          primaryElement: 'spirit',
+          icedObjectiveElement: 'spirit',
+          attackInterval: 4,
+          attackDamage: 13,
+          attackName: 'Gale Sweep',
+          attackDesc: 'Freezes 2 lower-row tiles (Spirit), blocking Lanterns.',
+          attackEffect: 'frost-2-lower',
+          startingFrostTiles: 8,
+          startingLanterns: 3,
+          xpReward: 325,
+          objectives: [
+            { element: 'lantern', target: 3 },
+            { element: 'spirit', target: 9 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+      },
+      {
+        id: '3-10',
+        chapterNumber: 3,
+        stageNumber: 10,
+        title: 'Summit Citadel',
+        type: 'combat',
+        isBoss: true,
+        encounter: {
+          id: 'permafrost-mammoth',
+          name: 'Permafrost Mammoth',
+          subtitle: 'Ancient Sovereign of the Peaks',
+          portraitKey: 'boss-permafrost-mammoth',
+          portraitAsset: 'assets/boss-permafrost-mammoth.png',
+          primaryElement: 'fire',
+          icedObjectiveElement: 'fire',
+          attackInterval: 4,
+          attackDamage: 14,
+          attackName: 'Glacial Stomp',
+          attackDesc: 'Freezes 2 Fire tiles and raises a small Frost Ward.',
+          attackEffect: 'frost-2-ward-2',
+          startingFrostTiles: 7,
+          xpReward: 420,
+          objectives: [
+            { element: 'fire', target: 8 },
+            { element: 'earth', target: 10 },
+          ],
+          passiveId: 'rime-sheen',
+          passiveName: 'Rime Sheen',
+          passiveBaseChance: 0.2,
+          passiveChanceStep: 0.025,
+          passiveMaxChance: 0.3,
+          passiveFrostCount: 2,
+        },
+        preBossDialogue: [
+          {
+            speaker: 'Kaelen, the Frost-Watcher',
+            portraitKey: 'char-kaelen-avatar',
+            text: "There—the Summit Citadel. The Permafrost Mammoth has been trapped beneath the Void silk's chill.",
+            accentColor: 0x6cb8ff,
+          },
+          {
+            speaker: 'Sera, the Hearth-Mason',
+            portraitKey: 'char-sera-avatar',
+            text: "Hold tight to your ember warmth! Once you thaw its chest, the peaks can breathe again.",
+            accentColor: 0xf5a607,
+          },
+          {
+            speaker: 'Permafrost Mammoth',
+            portraitKey: 'boss-permafrost-mammoth',
+            text: '*BRRRMMMMM!* The hearth... is silent... None shall pass!',
+            accentColor: 0x9ce8ff,
+          },
+        ],
+        endingDialogue: [
+          {
+            speaker: 'Permafrost Mammoth',
+            portraitKey: 'boss-permafrost-mammoth',
+            text: '...Warmth returns at last. The mountain remembers the spring, Weaver.',
+            accentColor: 0xffe082,
+          },
+          {
+            speaker: 'Kaelen, the Frost-Watcher',
+            portraitKey: 'char-kaelen-avatar',
+            text: 'Look beyond the ridge—that trail of black-violet silk leads straight into the Ashen Outskirts.',
+            accentColor: 0xc785ff,
+          },
+          {
+            speaker: 'The Weaver',
+            portraitKey: 'hero-weaver',
+            text: 'Chapter 4 — The Hollowed Loom — awaits ahead.',
+            accentColor: 0xc77dff,
+          },
+        ],
+      },
+    ],
+  },
 ] as const;
 
 /**
@@ -1293,6 +1868,7 @@ export class RpgState {
   public glareFreezeActive = false;
   public currentGlareWave = 0;
   public currentReflectChance = 0;
+  public currentRimeChance = 0;
   public spellCooldownTurns = 0;
   public stagesCleared = 0;
   public coins = 0;
@@ -1304,6 +1880,9 @@ export class RpgState {
     'sunlit-amber': 0,
   };
   public consumablesEquipped: string[] = [];
+  private seenPreBossDialogueIds = new Set<string>();
+  private seenBonusNodeIds = new Set<string>();
+  private godModeChapterCap: number | null = null;
   private completedStageIds = new Set<string>();
   private highestUnlockedByChapter: Record<number, number> = { 0: 0 };
   private hasSeenIntro = false;
@@ -1435,6 +2014,12 @@ export class RpgState {
     const cleanConsumables = Array.isArray(raw?.consumablesEquipped)
       ? raw.consumablesEquipped.filter((c): c is string => typeof c === 'string')
       : [];
+    const cleanSeenPreBoss = Array.isArray(raw?.seenPreBossDialogueIds)
+      ? raw.seenPreBossDialogueIds.filter((c): c is string => typeof c === 'string')
+      : [];
+    const cleanSeenBonus = Array.isArray(raw?.seenBonusNodeIds)
+      ? raw.seenBonusNodeIds.filter((c): c is string => typeof c === 'string')
+      : [];
 
     return {
       version: CURRENT_SAVE_VERSION,
@@ -1450,6 +2035,8 @@ export class RpgState {
       coins: rawCoins,
       bag: cleanBag,
       consumablesEquipped: cleanConsumables,
+      seenPreBossDialogueIds: cleanSeenPreBoss,
+      seenBonusNodeIds: cleanSeenBonus,
       settings: {
         skipIntro: skipIntroSafe,
         godModeUnlocked,
@@ -1474,6 +2061,8 @@ export class RpgState {
       'sunlit-amber': save.bag?.['sunlit-amber'] ?? 0,
     };
     this.consumablesEquipped = [...(save.consumablesEquipped ?? [])];
+    this.seenPreBossDialogueIds = new Set(save.seenPreBossDialogueIds ?? []);
+    this.seenBonusNodeIds = new Set(save.seenBonusNodeIds ?? []);
     this.settings = {
       skipIntro: save.settings.skipIntro,
       godModeUnlocked: Boolean(save.settings.godModeUnlocked),
@@ -1556,6 +2145,8 @@ export class RpgState {
         coins: this.coins,
         bag: this.bag,
         consumablesEquipped: this.consumablesEquipped,
+        seenPreBossDialogueIds: Array.from(this.seenPreBossDialogueIds),
+        seenBonusNodeIds: Array.from(this.seenBonusNodeIds),
         settings: {
           skipIntro: this.settings.skipIntro,
           godModeUnlocked: this.settings.godModeUnlocked,
@@ -1566,6 +2157,24 @@ export class RpgState {
     } catch {
       // Ignore storage errors (e.g., private browsing)
     }
+  }
+
+  public hasSeenPreBossDialogue(stageId: string): boolean {
+    return this.seenPreBossDialogueIds.has(stageId);
+  }
+
+  public markPreBossDialogueSeen(stageId: string): void {
+    this.seenPreBossDialogueIds.add(stageId);
+    this.saveProgressToStorage();
+  }
+
+  public hasSeenBonusNode(nodeId: string): boolean {
+    return this.seenBonusNodeIds.has(nodeId);
+  }
+
+  public markBonusNodeSeen(nodeId: string): void {
+    this.seenBonusNodeIds.add(nodeId);
+    this.saveProgressToStorage();
   }
 
   // Dynamic unlock & settings getters (never trust cached UI flags!)
@@ -1695,13 +2304,31 @@ export class RpgState {
   }
 
   public isStageUnlocked(chapterIdx: number, stageIdx: number): boolean {
-    if (this.settings.godModeEnabled) {
-      const ch = CHAPTERS[chapterIdx];
-      return Boolean(ch && stageIdx >= 0 && stageIdx < ch.stages.length);
-    }
-    if (stageIdx <= 0 && chapterIdx === 0) return true;
     const chapter = CHAPTERS[chapterIdx];
     if (!chapter || stageIdx < 0 || stageIdx >= chapter.stages.length) return false;
+    if (this.settings.godModeEnabled) {
+      // If God Mode chapter slider was used to cap progress below max, respect that cap for testing!
+      if (this.godModeChapterCap !== null) {
+        if (chapterIdx < this.godModeChapterCap) return true;
+        if (chapterIdx === this.godModeChapterCap) {
+          if (stageIdx === 0) return true;
+          const prevStage = chapter.stages[stageIdx - 1];
+          return Boolean(prevStage && this.completedStageIds.has(prevStage.id));
+        }
+        return false;
+      }
+      return true;
+    }
+    if (stageIdx <= 0 && chapterIdx === 0) return true;
+    // Require previous chapter's final stage to be completed before entering a new chapter
+    if (chapterIdx > 0 && stageIdx === 0) {
+      const prevChapter = CHAPTERS[chapterIdx - 1];
+      const prevFinalStage = prevChapter?.stages[prevChapter.stages.length - 1];
+      if (!prevFinalStage || !this.completedStageIds.has(prevFinalStage.id)) {
+        return false;
+      }
+      return true;
+    }
     // Require the previous stage in sequence to actually be completed!
     if (stageIdx > 0) {
       const prevStage = chapter.stages[stageIdx - 1];
@@ -1854,6 +2481,59 @@ export class RpgState {
     this.saveProgressToStorage();
   }
 
+  /**
+   * Returns how many chapters (0..CHAPTERS.length) are currently marked fully completed.
+   * When God Mode is enabled with no chapter cap override, defaults to CHAPTERS.length (all unlocked).
+   */
+  public getGodModeChapterSliderValue(): number {
+    if (this.settings.godModeEnabled && this.godModeChapterCap !== null) {
+      return this.godModeChapterCap;
+    }
+    if (this.settings.godModeEnabled && this.godModeChapterCap === null) {
+      return CHAPTERS.length;
+    }
+    let completedChapters = 0;
+    for (const ch of CHAPTERS) {
+      const allDone = ch.stages.every((s) => this.completedStageIds.has(s.id));
+      if (allDone) completedChapters++;
+      else break;
+    }
+    return completedChapters;
+  }
+
+  /**
+   * God Mode helper: resets/sets campaign progress to exactly `completedCount` finished chapters
+   * (e.g. `2` = Ch. 1 & Ch. 2 completed, Ch. 3 unlocked at 3-1 and NOT completed yet).
+   * Setting `CHAPTERS.length` unlocks all chapters cleanly.
+   */
+  public setCompletedChaptersUpTo(completedCount: number): void {
+    const clamped = Math.max(0, Math.min(CHAPTERS.length, Math.floor(completedCount)));
+    this.completedStageIds.clear();
+    this.seenPreBossDialogueIds.clear();
+    this.seenBonusNodeIds.clear();
+    this.highestUnlockedByChapter = {};
+
+    for (let c = 0; c < CHAPTERS.length; c++) {
+      const ch = CHAPTERS[c];
+      if (c < clamped) {
+        for (const s of ch.stages) {
+          this.completedStageIds.add(s.id);
+        }
+        this.highestUnlockedByChapter[c] = ch.stages.length - 1;
+      } else if (c === clamped) {
+        this.highestUnlockedByChapter[c] = 0;
+      }
+    }
+    if (Object.keys(this.highestUnlockedByChapter).length === 0) {
+      this.highestUnlockedByChapter[0] = 0;
+    }
+
+    this.chapterIndex = Math.min(clamped, CHAPTERS.length - 1);
+    this.stageIndex = 0;
+    this.godModeChapterCap = clamped >= CHAPTERS.length ? null : clamped;
+    this.saveProgressToStorage();
+  }
+
   public computeLevelFromXp(totalXp: number): number {
     let lvl = 1;
     let remaining = Math.max(0, totalXp);
@@ -2000,6 +2680,10 @@ export class RpgState {
     this.currentGlareWave =
       stage.encounter?.startingBlindedTiles && stage.encounter.startingBlindedTiles > 0 ? 1 : 0;
     this.currentReflectChance = stage.encounter?.passiveBaseReflectChance ?? 0;
+    this.currentRimeChance =
+      stage.encounter?.passiveId === 'rime-sheen'
+        ? (stage.encounter.passiveBaseChance ?? 0.2)
+        : 0;
     this.spellCooldownTurns = 0;
     if (stage.type === 'combat' && stage.encounter) {
       this.objectives = stage.encounter.objectives.map((obj) => ({
@@ -2206,18 +2890,22 @@ export class RpgState {
         desc: 'Solar crest flares blindingly, freezing objectives with sun-glare.',
       };
     }
-    if (enc.attackName && enc.attackDesc) {
-      return { name: enc.attackName, desc: enc.attackDesc };
+    if (enc.id === 'tangled-briar-golem' && this.bossPhase >= 2) {
+      return {
+        name: 'Overgrown Slam',
+        desc: 'Crushes forward with awakened briar roots.',
+      };
     }
-    if (enc.id === 'canopy-ember-wisp') {
-      return { name: 'Ember Flicker', desc: 'Quick amber sparks curl off the wisp.' };
+    if (enc.id === 'permafrost-mammoth' && this.bossPhase >= 2) {
+      return {
+        name: 'Eternal Whiteout',
+        desc: 'Freezes the middle band in glacial ice and drops 2 Lanterns.',
+      };
     }
-    if (enc.id === 'tangled-briar-golem') {
-      return this.bossPhase >= 2
-        ? { name: 'Overgrown Slam', desc: 'Crushes forward with awakened briar roots.' }
-        : { name: 'Briar Rune', desc: 'Slams thorny runes down.' };
-    }
-    return { name: 'Dew Splash', desc: 'Soft glassy droplets ripple outward.' };
+    return {
+      name: enc.attackName ?? 'Attack',
+      desc: enc.attackDesc ?? 'Strikes the Weaver.',
+    };
   }
 
   /**
@@ -2266,6 +2954,12 @@ export class RpgState {
       const step = enc.passiveReflectStep ?? 0.025;
       const max = enc.passiveReflectMax ?? 0.2;
       this.currentReflectChance = Math.min(max, Number((this.currentReflectChance + step).toFixed(3)));
+    }
+    // Escalate Chapter 3 Rime Sheen passive chance after every completed Guardian attack!
+    if (enc.passiveId === 'rime-sheen' || enc.passiveName === 'Rime Sheen') {
+      const step = enc.passiveChanceStep ?? 0.025;
+      const max = enc.passiveMaxChance ?? 0.3;
+      this.currentRimeChance = Math.min(max, Number((this.currentRimeChance + step).toFixed(3)));
     }
 
     return {

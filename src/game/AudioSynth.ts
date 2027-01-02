@@ -423,35 +423,35 @@ class AudioSynth {
 
     const stepMs =
       this.currentTrack === 'boss-elevated'
-        ? 340
+        ? 440 // ~68 BPM — towering, heavy boss march
         : this.currentTrack === 'battle-multi'
-          ? 250
+          ? 415 // ~72 BPM — weighty marching pulse
           : this.currentTrack === 'battle-fire'
-            ? 220
+            ? 385 // ~78 BPM — heavy volcanic cadence
             : this.currentTrack === 'battle-light'
-              ? 245
+              ? 395 // ~76 BPM
               : this.currentTrack === 'battle-spirit'
-                ? 280
+                ? 405 // ~74 BPM
                 : this.currentTrack === 'battle-earth'
-                  ? 295
+                  ? 415 // ~72 BPM
                   : this.currentTrack === 'battle-water'
-                    ? 310
-                    : 650;
+                    ? 415 // ~72 BPM
+                    : 650; // Calm, meditative Peace scene
 
-    // Gentle tonal filter warmth matching each tier (mellow low-pass for Peace scenes)
+    // Deep, warm tonal filter matching each tier (mellow low-pass for Peace scenes)
     const cutoff =
       this.currentTrack === 'boss-elevated'
-        ? 3100
+        ? 2550
         : this.currentTrack === 'battle-fire'
-          ? 2850
+          ? 2400
           : this.currentTrack === 'battle-multi' || this.currentTrack === 'battle-light'
-            ? 2900
+            ? 2350
             : this.currentTrack === 'battle-spirit'
-              ? 2600
+              ? 2150
               : this.currentTrack === 'battle-earth'
-                ? 2300
+                ? 1950
                 : this.currentTrack === 'battle-water'
-                  ? 2100
+                  ? 1850
                   : 1250;
     masterFilter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.22);
 
@@ -698,36 +698,174 @@ class AudioSynth {
     const step = this.musicStep % 8;
     const ch = multiChords[barIdx];
 
-    // Steady driving low war-drum / timpani rumble + heroic brass & low string ostinato
-    if (step === 0 || step === 4 || (elevated && (step === 2 || step === 6))) {
-      this.playTone(ctx, step === 0 ? 142 : 114, 40, 'sine', elevated ? 0.28 : 0.22, now, elevated ? 0.34 : 0.23, dest);
+    // Slow, heavy WoW-inspired war-drum / timpani heartbeat
+    if (step === 0 || step === 4 || (elevated && step === 6)) {
+      this.playTone(ctx, step === 0 ? 128 : 96, 36, 'sine', elevated ? 0.3 : 0.24, now, elevated ? 0.56 : 0.44, dest);
     }
-    if (step === 2 || step === 6) {
-      this.playNoiseBurst(ctx, false, 1400, 3200, 1.8, elevated ? 0.072 : 0.048, now, elevated ? 0.1 : 0.075, dest);
+    // Sparse forged anvil strike on strong phrase downbeats
+    if (step === 0 && (barIdx % 2 === 0 || elevated)) {
+      this.playAnvilStrike(ctx, dest, now, elevated ? 0.068 : 0.048);
     }
-    this.playLowStringNote(ctx, dest, step % 2 === 0 ? ch.bass : ch.fifth, elevated ? 0.115 : 0.095, now, elevated ? 0.3 : 0.2);
+    // Broad tam-tam / resonant cymbal swell on major phrase turns
+    if (step === 0 && barIdx === 0) {
+      this.playTamTamSwell(ctx, dest, now, elevated ? 0.075 : 0.05, 2.8);
+    }
+    // Heavy sub-bass Moog drone + bowed low strings
     if (step === 0) {
-      this.playMusicPadNote(ctx, dest, ch.bass / 2, 0.12, now, elevated ? 2.85 : 2.05);
-      this.playFrenchHornNote(ctx, dest, ch.bass * 2, 0.088, now, elevated ? 2.1 : 1.5);
+      this.playSubDrone(ctx, dest, ch.bass / 2, elevated ? 0.16 : 0.125, now, elevated ? 3.5 : 3.25);
+      this.playMusicPadNote(ctx, dest, ch.bass / 2, 0.11, now, elevated ? 3.4 : 3.15);
+      // Low male-choir choral swell on boss phrases / heavy phrase anchors
+      if (elevated || barIdx % 2 === 0) {
+        this.playChoralSwell(ctx, dest, ch.bass, elevated ? 0.072 : 0.05, now, 3.1);
+      }
+      // Bowed metal tension drone (Boss only)
+      if (elevated) {
+        this.playBowedMetalTexture(ctx, dest, ch.bass * 1.5, 0.032, now, 3.2);
+      }
     }
-    this.playHarpNote(ctx, dest, ch.arp[step], 0.09, now, elevated ? 0.62 : 0.45);
+    // Gritty low trombone / tuba brass blasts cutting cleanly on off-beats
+    if (step === 0 || step === 3 || (elevated && step === 5)) {
+      this.playLowBrassBlast(ctx, dest, step === 0 ? ch.bass : ch.fifth * 0.5, elevated ? 0.095 : 0.07, now, step === 0 ? 0.92 : 0.52);
+    }
+    this.playLowStringNote(ctx, dest, step % 2 === 0 ? ch.bass : ch.fifth, elevated ? 0.115 : 0.095, now, 0.38);
+    // Restrained harp & woodwind motif riding gently above the heavy low end
+    if (step % 2 === 0) {
+      this.playHarpNote(ctx, dest, ch.arp[step], 0.068, now, 0.72);
+    }
     const fl = ch.fl[step];
-    if (fl) {
-      this.playFluteNote(ctx, dest, fl, 0.088, now, elevated ? 0.72 : 0.56);
+    if (fl && (step === 0 || step === 4)) {
+      this.playFluteNote(ctx, dest, fl, 0.072, now, 0.98);
     }
 
     // TIER 3 — Slow, heavy electric guitar power-chord swells reserved for Boss Phase 2!
     if (elevated) {
       if (step === 0 || step === 4) {
-        this.playElectricGuitarNote(ctx, dest, ch.bass, 0.092, now, 1.18);
-        this.playElectricGuitarNote(ctx, dest, ch.fifth, 0.076, now, 1.18);
-      } else if (step === 2 || step === 6) {
-        this.playElectricGuitarNote(ctx, dest, ch.bass, 0.064, now, 0.48);
+        this.playElectricGuitarNote(ctx, dest, ch.bass, 0.098, now, 1.55);
+        this.playElectricGuitarNote(ctx, dest, ch.fifth, 0.08, now, 1.55);
       }
       if (step === 0 && barIdx % 2 === 0 && fl) {
-        this.playElectricGuitarNote(ctx, dest, fl / 2, 0.062, now, 1.35);
+        this.playElectricGuitarNote(ctx, dest, fl / 2, 0.062, now, 1.65);
       }
     }
+  }
+
+  /** Sparse metallic FM/inharmonic anvil strike evoking armor & forged steel. */
+  private playAnvilStrike(ctx: AudioContext, dest: AudioNode, now: number, gain: number): void {
+    const partials = [
+      { f: 682, g: 0.45, d: 0.42 },
+      { f: 1126, g: 0.34, d: 0.28 },
+      { f: 1844, g: 0.2, d: 0.18 },
+    ];
+    for (const p of partials) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(p.f, now);
+      osc.frequency.exponentialRampToValueAtTime(p.f * 0.985, now + p.d);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(gain * p.g, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + p.d);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + p.d + 0.03);
+    }
+  }
+
+  /** Broad tam-tam / cymbal noise swell with a long resonant tail. */
+  private playTamTamSwell(ctx: AudioContext, dest: AudioNode, now: number, gain: number, dur: number): void {
+    this.playNoiseBurst(ctx, false, 380, 1450, 0.85, gain, now, dur, dest);
+  }
+
+  /** Deep Moog-style sine/triangle sub-bass drone with slow low-pass sweep. */
+  private playSubDrone(ctx: AudioContext, dest: AudioNode, freq: number, gain: number, now: number, dur: number): void {
+    const osc = ctx.createOscillator();
+    const filt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, now);
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(115, now);
+    filt.frequency.linearRampToValueAtTime(210, now + dur * 0.45);
+    filt.frequency.linearRampToValueAtTime(105, now + dur);
+    filt.Q.setValueAtTime(1.8, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gain, now + 0.18);
+    g.gain.setValueAtTime(gain * 0.85, now + dur * 0.65);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(filt);
+    filt.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + dur + 0.05);
+  }
+
+  /** Aggressive, slightly gritty low trombone/tuba staccato brass blast. */
+  private playLowBrassBlast(ctx: AudioContext, dest: AudioNode, freq: number, gain: number, now: number, dur: number): void {
+    const osc = ctx.createOscillator();
+    const filt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, now);
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(240, now);
+    filt.frequency.exponentialRampToValueAtTime(760, now + 0.06);
+    filt.frequency.exponentialRampToValueAtTime(260, now + dur);
+    filt.Q.setValueAtTime(2.2, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gain, now + 0.032);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(filt);
+    filt.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + dur + 0.04);
+  }
+
+  /** Formant-filtered low male-choir pad swell adding monumental weight on boss phrases. */
+  private playChoralSwell(ctx: AudioContext, dest: AudioNode, baseFreq: number, gain: number, now: number, dur: number): void {
+    const detunes = [-6, 6];
+    for (const det of detunes) {
+      const osc = ctx.createOscillator();
+      const formant = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.detune.setValueAtTime(det, now);
+      formant.type = 'bandpass';
+      formant.frequency.setValueAtTime(460, now);
+      formant.Q.setValueAtTime(2.4, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(gain * 0.55, now + dur * 0.3);
+      g.gain.setValueAtTime(gain * 0.45, now + dur * 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(formant);
+      formant.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+    }
+  }
+
+  /** Eerie bowed-metal harmonic drone sitting quietly under boss phases. */
+  private playBowedMetalTexture(ctx: AudioContext, dest: AudioNode, freq: number, gain: number, now: number, dur: number): void {
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.detune.setValueAtTime(14, now);
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(freq * 3.1, now);
+    bp.Q.setValueAtTime(6.0, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gain, now + dur * 0.42);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    osc.start(now);
+    osc.stop(now + dur + 0.05);
   }
 
   /** Calm, brief traveling/journey harp flourish between stages on WorldMapScene. */
